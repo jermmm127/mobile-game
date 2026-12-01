@@ -2,7 +2,7 @@
 // Procedural Detroit-inspired city: roads, blocks, buildings (exterior + interior), landmarks.
 (function () {
   const U = MC.U, M = MC.map, Geo = U.Geo;
-  const C = (MC.city = { chunks: [], shops: [], interactions: [], interiors: [], parking: [], lampHeads: null });
+  const C = (MC.city = { chunks: [], shops: [], interactions: [], interiors: [], parking: [], robSites: [], cams: [], pumps: [], lamps: [], gangSpots: [] });
 
   let mats;
   function makeMaterials() {
@@ -13,6 +13,7 @@
       plain: new THREE.MeshLambertMaterial({ vertexColors: true }),
       brick: fm(brick), tower: fm(tower), ruin: fm(ruin),
       sign: new THREE.MeshLambertMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.35 }),
+      mural: new THREE.MeshLambertMaterial({ map: U.muralTexture() }),
       glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
       road: new THREE.MeshLambertMaterial({ map: U.roadTexture() }),
       inter: new THREE.MeshLambertMaterial({ map: U.interTexture() }),
@@ -26,7 +27,7 @@
   function newChunk(i, j) {
     return {
       i, j, cx: M.X(i) + M.P / 2, cz: M.Z(j) + M.P / 2,
-      plain: new Geo(false), brick: new Geo(true), tower: new Geo(true), ruin: new Geo(true), sign: new Geo(true),
+      plain: new Geo(false), brick: new Geo(true), tower: new Geo(true), ruin: new Geo(true), sign: new Geo(true), mural: new Geo(true),
       glow: new Geo(false), walk: new Geo(true), iplain: new Geo(false), iglow: new Geo(false),
       ext: [], int: [],
     };
@@ -40,17 +41,17 @@
     };
     add(ch.plain, mats.plain, ch.ext); add(ch.brick, mats.brick, ch.ext); add(ch.tower, mats.tower, ch.ext);
     add(ch.ruin, mats.ruin, ch.ext); add(ch.sign, mats.sign, ch.ext); add(ch.glow, mats.glow, ch.ext);
-    add(ch.walk, mats.walk, ch.ext);
+    add(ch.walk, mats.walk, ch.ext); add(ch.mural, mats.mural, ch.ext);
     add(ch.iplain, mats.plain, ch.int); add(ch.iglow, mats.glow, ch.int);
-    ['plain', 'brick', 'tower', 'ruin', 'sign', 'glow', 'walk', 'iplain', 'iglow'].forEach((k) => (ch[k] = null));
+    ['plain', 'brick', 'tower', 'ruin', 'sign', 'mural', 'glow', 'walk', 'iplain', 'iglow'].forEach((k) => (ch[k] = null));
     C.chunks.push(ch);
   }
 
   // ------------------------------------------------------------------ palettes
-  const BRICK = [0xa0533c, 0x8c4a36, 0xb36b4f, 0x7a3e2e, 0xc2a07a, 0x9a8670, 0x6e5a4c, 0xb8b0a0];
+  const BRICK = [0xc0583a, 0xa84a32, 0xd27a4f, 0x8e3b2c, 0xe0b27a, 0xb39a78, 0x2f7a74, 0xd9c8a8, 0xc94f5c, 0x3e6fa8, 0xe8a23a];
   const TOWER = [0xffffff, 0xdfe8f0, 0xcfdde8, 0xe8e0d0, 0xd0d8e0];
-  const SIDING = [0xd9d2c5, 0xb8c4c9, 0xc9b79c, 0x9fb0a0, 0xe6dfcf, 0xa98f75, 0x8f9fae, 0xd2c08e, 0xffffff];
-  const FLOORS = { store: 0xcfcac0, diner: 0xe8e2d0, bar: 0x4a3426, gunshop: 0x6b6158, lobby: 0xd8d4cc, house: 0x8a6440, warehouse: 0x77756f, police: 0x9a9a94, hospital: 0xdfe3e0, station: 0xb8ad98, museum: 0xcfc5b0, casino: 0x5a1830 };
+  const SIDING = [0xf2e6c9, 0x9cc9e6, 0xf4d35e, 0x9ed8b4, 0xf7b2a4, 0xc5b3e6, 0xffffff, 0x7fb3d5, 0xe9c46a, 0xf28482, 0xb5d99c];
+  const FLOORS = { pawn: 0x8a6a4a, bank: 0xe6e0d4, stash: 0x5a4a3a, store: 0xcfcac0, diner: 0xe8e2d0, bar: 0x4a3426, gunshop: 0x6b6158, lobby: 0xd8d4cc, house: 0x8a6440, warehouse: 0x77756f, police: 0x9a9a94, hospital: 0xdfe3e0, station: 0xb8ad98, museum: 0xcfc5b0, casino: 0x5a1830 };
 
   // ------------------------------------------------------------------ interior frame mapper
   function frame(b) {
@@ -90,18 +91,75 @@
   // ------------------------------------------------------------------ interiors
   const R = Math.random;
   const pk = U.pick;
+  // ---------------- robbery sites, CCTV cameras, back rooms ----------------
+  function newSite(K, kind, b, payout) {
+    const r = K.F.rect(0, 0, K.F.W, K.F.D);
+    const s = { id: C.robSites.length, kind, name: (b && b.name) || kind, x0: r[0], z0: r[1], x1: r[2], z1: r[3], cams: [], gh: (b && b.gh) || 4.2, payout: payout || [200, 650], robbedUntil: 0, safeUntil: 0 };
+    C.robSites.push(s);
+    return s;
+  }
+  function addCam(K, site, u, w, y) {
+    const [x, z] = K.pos(u, w), [cx, cz] = K.pos(K.F.W / 2, K.F.D / 2);
+    const cam = { x, y, z, h: Math.atan2(cx - x, cz - z), site, ok: true };
+    C.cams.push(cam); site.cams.push(cam);
+  }
+  function backRoom(K, W, D, b, site) {
+    const gh = (b && b.gh) || 4.2, top = gh - 0.3;
+    if (W < 9 || D < 10) {
+      // tiny shop: recorder lives under the counter
+      K.box(W - 1.6, 3.0, W - 0.6, 3.6, 1.1, 1.3, 0x111111, false);
+      K.glow(W - 1.55, 2.98, W - 1.25, 3.0, 1.15, 1.2, 0x30ff60);
+      site.dvr = K.pos(W - 1.6, 3.9); site.dvrHit = K.pos(W - 1.1, 3.3); site.dvrY = 1.2;
+      C.interactions.push({ x: site.dvr[0], z: site.dvr[1], kind: 'dvr', site, label: 'Wipe CCTV footage (hold)' });
+      return null;
+    }
+    const bw = Math.min(6, W * 0.42), bd = Math.min(4.6, D * 0.36), t = 0.12, wc = 0xd8d2c4;
+    const du0 = W - bw + 0.5, du1 = du0 + 1.15;
+    K.box(W - bw, D - bd - t, du0, D - bd + t, 0.15, top, wc, true);
+    K.box(du1, D - bd - t, W - 0.3, D - bd + t, 0.15, top, wc, true);
+    K.box(du0, D - bd - t, du1, D - bd + t, 2.35, top, wc, false);
+    M.addCol(...K.F.rect(du0, D - bd - t, du1, D - bd + t), 2.35, gh);
+    K.box(W - bw - t, D - bd, W - bw + t, D - 0.3, 0.15, top, wc, true);
+    K.glow(du0 + 0.15, D - bd - t - 0.03, du1 - 0.15, D - bd - t, 2.4, 2.6, 0xc02020);
+    // safe
+    K.box(W - 1.35, D - 1.35, W - 0.35, D - 0.35, 0.15, 1.25, 0x34383e, true);
+    K.box(W - 1.0, D - 1.38, W - 0.7, D - 1.35, 0.55, 0.85, 0xc0c0c0, false);
+    // security desk with CCTV monitors + recorder
+    K.box(W - bw + 0.3, D - 1.0, W - bw + 2.8, D - 0.35, 0.15, 0.8, 0x5a4a3a, true);
+    K.box(W - bw + 0.4, D - 0.95, W - bw + 1.2, D - 0.5, 0.8, 0.95, 0x111111, false);
+    K.glow(W - bw + 0.45, D - 0.97, W - bw + 0.6, D - 0.95, 0.85, 0.9, 0x30ff60);
+    for (let k = 0; k < 3; k++) {
+      const u = W - bw + 1.25 + k * 0.5;
+      K.box(u, D - 0.75, u + 0.46, D - 0.6, 0.95, 1.35, 0x1a1a1a, false);
+      K.glow(u + 0.03, D - 0.77, u + 0.43, D - 0.75, 0.99, 1.31, pk([0x6a8aa0, 0x7a9a8a, 0x8a8aa0]));
+    }
+    K.box(W - bw + 1.0, D - 1.9, W - bw + 1.6, D - 1.3, 0.15, 0.5, 0x222222, false);
+    site.safe = K.pos(W - 0.85, D - 1.95); site.safeHit = K.pos(W - 0.85, D - 0.85);
+    site.dvr = K.pos(W - bw + 1.5, D - 1.7); site.dvrHit = K.pos(W - bw + 0.8, D - 0.7); site.dvrY = 0.9;
+    C.interactions.push({ x: site.safe[0], z: site.safe[1], kind: 'safe', site, label: 'Crack the safe (hold)' });
+    C.interactions.push({ x: site.dvr[0], z: site.dvr[1], kind: 'dvr', site, label: 'Wipe CCTV footage (hold)' });
+    const rr = K.F.rect(W - bw, D - bd, W, D);
+    C.interiors.push({ x0: rr[0], z0: rr[1], x1: rr[2], z1: rr[3], name: 'Back room', h: gh });
+    return { bw, bd };
+  }
   const INTERIORS = {
     store(K, W, D, b) {
       const wood = 0x7a5232;
+      const site = newSite(K, (b && b.robKind) || 'store', b, b && b.robKind === 'gas' ? [150, 500] : [200, 700]);
+      const br = backRoom(K, W, D, b, site);
+      const bw = br ? br.bw : 0, bd = br ? br.bd : 0;
+      addCam(K, site, 0.45, 0.45, ((b && b.gh) || 4.2) - 0.55);
+      if (W > 7) addCam(K, site, W - 0.45, D - bd - 0.6, ((b && b.gh) || 4.2) - 0.55);
       K.box(W - 5, 1.8, W - 1, 2.6, 0.15, 1.1, wood, true);
       K.box(W - 3.6, 2.0, W - 3.0, 2.4, 1.1, 1.45, 0x222222, false);
       K.box(W - 5, 1.8, W - 4.2, 5.5, 0.15, 1.1, wood, true);
       const [sx, sz] = K.pos(W - 2.6, 3.8);
-      C.shops.push({ x: sx, z: sz, h: K.faceDoor(), role: 'clerk' });
+      C.shops.push({ x: sx, z: sz, h: K.faceDoor(), role: 'clerk', site, armed: R() < 0.2 ? 'shotgun' : null });
       const [ix, iz] = K.pos(W - 3, 1.2);
-      C.interactions.push({ x: ix, z: iz, kind: 'snack', label: 'Buy snacks (+25 HP) — $15' });
+      C.interactions.push({ x: ix, z: iz, kind: 'snack', site, label: 'Talk to the clerk' });
+      site.register = K.pos(W - 3.3, 2.2);
       const SE = Math.min(W - 6.5, 16);
-      for (let w = 5; w < Math.min(D - 3, 20); w += 3.2) {
+      for (let w = 5; w < Math.min(D - 3 - bd, 20); w += 3.2) {
         K.box(1.5, w, SE, w + 1, 0.15, 1.7, 0x9a9a9a, true);
         for (let y = 0.5; y < 1.7; y += 0.55) {
           let u = 1.6;
@@ -113,8 +171,99 @@
           }
         }
       }
-      K.box(0.6, D - 1.2, W - 0.6, D - 0.35, 0.15, 2.3, 0xdddddd, true);
-      for (let u = 1; u < W - 1.5; u += 1.6) K.glow(u, D - 1.25, u + 1.4, D - 1.2, 0.4, 2.1, pk([0xd7f0ff, 0xc8ffe0, 0xfff1c8]));
+      const fe = W - 0.6 - (bw ? bw + 0.2 : 0);
+      if (fe > 2) {
+        K.box(0.6, D - 1.2, fe, D - 0.35, 0.15, 2.3, 0xdddddd, true);
+        for (let u = 1; u < fe - 1.2; u += 1.6) K.glow(u, D - 1.25, u + 1.4, D - 1.2, 0.4, 2.1, pk([0xd7f0ff, 0xc8ffe0, 0xfff1c8]));
+      }
+    },
+    pawn(K, W, D, b) {
+      const site = newSite(K, 'pawn', b, [450, 1400]);
+      const br = backRoom(K, W, D, b, site);
+      const bd = br ? br.bd : 0;
+      addCam(K, site, 0.45, 0.45, 3.65); addCam(K, site, W - 0.45, 0.45, 3.65);
+      // L-shaped glass display counters with jewelry
+      K.box(1.5, 3.2, W - 1.5, 4.0, 0.15, 1.0, 0x2a2a30, true);
+      K.box(1.5, 3.15, W - 1.5, 4.05, 1.0, 1.05, 0xa8d8e8, false);
+      for (let u = 1.8; u < W - 1.8; u += 0.45) K.glow(u, 3.4, u + 0.12, 3.6, 0.95, 1.0, pk([0xffd700, 0xe0e0e0, 0xff4060, 0x40c0ff]));
+      // wall of stuff: guitars, TVs, tools, guns
+      for (let u = 1; u < W - 1; u += 1.4) {
+        K.box(0.32, 5 + (u % 3), 0.42, 5.3 + (u % 3), 1.0, 2.2, 0x6a3a1a, false);
+      }
+      for (let w = 5; w < D - 2 - bd; w += 1.8) {
+        K.box(0.35, w, 0.6, w + 1.2, 1.4, 2.2, 0x1a1a1a, false);
+        K.glow(0.62, w + 0.1, 0.64, w + 1.1, 1.5, 2.1, 0x405070);
+      }
+      for (let k = 0; k < 4; k++) { const u = 2 + k * 2.2; if (u > W - 3) break; K.box(u, D - bd - 2.2, u + 1.2, D - bd - 1.4, 0.15, 0.9, pk([0x8a6a3a, 0x3a3a3a, 0x7a2a2a]), true); }
+      const [sx, sz] = K.pos(W / 2, 5);
+      C.shops.push({ x: sx, z: sz, h: K.faceDoor(), role: 'pawnbroker', site, armed: 'shotgun' });
+      const [ix, iz] = K.pos(W / 2, 2.4);
+      C.interactions.push({ x: ix, z: iz, kind: 'pawn', site, label: 'Talk to the pawnbroker' });
+      site.register = K.pos(W / 2 + 1, 3.0);
+    },
+    bank(K, W, D, b) {
+      const gh = b.gh || 7;
+      const site = newSite(K, 'bank', b, [1500, 3500]);
+      const cw = Math.min(14, D * 0.42);
+      K.box(3, cw, W - 5.5, cw + 0.9, 0.15, 1.15, 0x5a3a22, true);
+      K.box(W - 3.8, cw, W - 0.3, cw + 0.9, 0.15, 1.15, 0x5a3a22, true);
+      K.box(3, cw - 0.05, W - 5.5, cw + 0.95, 1.15, 1.22, 0xece6d8, false);
+      for (let u = 3; u < W - 5.5; u += 4) { K.box(u, cw + 0.42, u + 0.07, cw + 0.48, 1.22, 2.7, 0xb0b8c0, false); K.box(u, cw + 0.4, u + 3.9, cw + 0.5, 2.6, 2.7, 0xb0b8c0, false); }
+      for (let u = 5; u < W - 6; u += 6) { const [x, z] = K.pos(u, cw + 1.7); C.shops.push({ x, z, h: K.faceDoor(), role: 'teller', site }); }
+      { const [x, z] = K.pos(2.2, 2.5); C.shops.push({ x, z, h: K.faceDoor() + Math.PI, role: 'guard', site, armed: 'pistol', cop: true }); }
+      { const [x, z] = K.pos(W - 2.2, cw - 2); C.shops.push({ x, z, h: K.faceDoor() - Math.PI / 2, role: 'guard', site, armed: 'smg', cop: true }); }
+      for (let k = 1; k <= 3; k++) { const u = (W * k) / 4; K.box(u - 0.6, cw * 0.5 - 0.6, u + 0.6, cw * 0.5 + 0.6, 0.15, gh - 0.3, 0xefe9dc, true); }
+      for (let u = 4; u < W - 6; u += 9) { K.box(u, 2.2, u + 3, 2.8, 0.15, 0.55, 0x3a2a1a, true); K.box(u + 3.6, 2.4, u + 4.4, 3.2, 0.15, 0.6, 0x6b4a2a, true); K.box(u + 3.7, 2.5, u + 4.3, 3.1, 0.6, 1.8, 0x2f7a35, false); }
+      for (let u = 6; u < W - 7; u += 1.8) K.box(u, cw - 2.6, u + 0.08, cw - 2.52, 0.15, 1.0, 0xc8a040, false);
+      K.box(6, cw - 2.6, W - 7, cw - 2.56, 0.95, 1.0, 0x8a1a2a, false);
+      // vault room
+      const vx0 = W / 2 - 7, vx1 = W / 2 + 7, vz0 = D - 11, top = gh - 0.3, wc = 0x9a9a94;
+      K.box(vx0, vz0 - 0.4, W / 2 - 1.7, vz0 + 0.4, 0.15, top, wc, true);
+      K.box(W / 2 + 1.7, vz0 - 0.4, vx1, vz0 + 0.4, 0.15, top, wc, true);
+      K.box(W / 2 - 1.7, vz0 - 0.4, W / 2 + 1.7, vz0 + 0.4, 3.2, top, wc, false);
+      M.addCol(...K.F.rect(W / 2 - 1.7, vz0 - 0.4, W / 2 + 1.7, vz0 + 0.4), 3.2, gh);
+      K.box(vx0 - 0.4, vz0, vx0, D - 0.3, 0.15, top, wc, true);
+      K.box(vx1, vz0, vx1 + 0.4, D - 0.3, 0.15, top, wc, true);
+      // open round vault door, swung against the wall
+      K.box(W / 2 + 1.8, vz0 - 3.3, W / 2 + 2.6, vz0 - 0.4, 0.3, 3.2, 0x8a8e94, true);
+      K.box(W / 2 + 1.7, vz0 - 2.3, W / 2 + 1.8, vz0 - 1.4, 1.3, 2.2, 0xd0d0d0, false);
+      for (let u = vx0 + 0.4; u < vx1 - 0.4; u += 0.5) for (let y = 0.4; y < 3; y += 0.4) K.box(u, D - 0.6, u + 0.46, D - 0.3, y, y + 0.36, (u * 7 + y * 3) % 2 < 1 ? 0xb8a878 : 0xa89868, false);
+      for (let k = 0; k < 4; k++) { const u = vx0 + 2 + k * 2.8; K.box(u, D - 5, u + 1.4, D - 4.2, 0.15, 0.8, 0x444444, true); for (let y = 0.8; y < 1.5; y += 0.14) K.box(u + 0.1, D - 4.9, u + 1.3, D - 4.3, y, y + 0.12, 0x3c9a4c, false); }
+      const [vx, vz] = K.pos(W / 2, D - 6.5);
+      C.interactions.push({ x: vx, z: vz, kind: 'vault', site, label: 'Drill the vault (hold)' });
+      site.vault = [vx, vz];
+      { const rr = K.F.rect(vx0, vz0, vx1, D); C.interiors.push({ x0: rr[0], z0: rr[1], x1: rr[2], z1: rr[3], name: 'Bank Vault', h: gh }); }
+      // security office (back left)
+      K.box(0.3, D - 8.2, 5.8, D - 7.9, 0.15, top, 0xd8d2c4, true);
+      K.box(7.0, D - 8.2, 9.2, D - 7.9, 0.15, top, 0xd8d2c4, true);
+      K.box(5.8, D - 8.2, 7.0, D - 7.9, 2.4, top, 0xd8d2c4, false);
+      K.box(9.0, D - 8.2, 9.3, D - 0.3, 0.15, top, 0xd8d2c4, true);
+      K.box(0.8, D - 1.1, 6.5, D - 0.4, 0.15, 0.8, 0x4a4a4a, true);
+      for (let k = 0; k < 6; k++) { const u = 1 + k * 0.9; K.box(u, D - 0.75, u + 0.85, D - 0.55, 0.9, 1.5, 0x111111, false); K.glow(u + 0.04, D - 0.77, u + 0.81, D - 0.75, 0.95, 1.45, pk([0x6a8aa0, 0x7a9a8a, 0x8a8aa0])); }
+      site.dvr = K.pos(3.5, D - 1.8); site.dvrHit = K.pos(3.5, D - 0.7); site.dvrY = 1.1;
+      C.interactions.push({ x: site.dvr[0], z: site.dvr[1], kind: 'dvr', site, label: 'Wipe CCTV footage (hold)' });
+      { const rr = K.F.rect(0, D - 8, 9.2, D); C.interiors.push({ x0: rr[0], z0: rr[1], x1: rr[2], z1: rr[3], name: 'Security Office', h: gh }); }
+      for (const [u, w] of [[0.5, 0.5], [W - 0.5, 0.5], [0.5, cw - 0.5], [W - 0.5, cw + 2], [W / 2, vz0 - 0.6]]) addCam(K, site, u, w, gh - 0.8);
+      const [ix, iz] = K.pos(W / 2 - 3, cw - 0.9);
+      C.interactions.push({ x: ix, z: iz, kind: 'bank', site, label: 'Talk to the teller' });
+      site.register = K.pos(W / 2 - 3, cw - 0.6);
+    },
+    stash(K, W, D, b) {
+      const site = newSite(K, 'stash', b, [700, 2200]);
+      site.gang = b.gang;
+      K.box(0.4, 1.4, 1.3, 4.4, 0.18, 0.85, 0x3a2a2a, true);
+      K.box(2.2, 2.0, 4.2, 3.4, 0.18, 0.75, 0x6b4a2a, true);
+      for (let k = 0; k < 6; k++) K.box(2.4 + (k % 3) * 0.55, 2.2 + Math.floor(k / 3) * 0.5, 2.85 + (k % 3) * 0.55, 2.55 + Math.floor(k / 3) * 0.5, 0.75, 0.88, 0xf2f2f2, false);
+      for (let k = 0; k < 4; k++) K.box(3.2 + k * 0.2, 3.0, 3.38 + k * 0.2, 3.3, 0.75, 0.82 + k * 0.03, 0x3c9a4c, false);
+      K.box(W - 1.0, 1.6, W - 0.4, 4.0, 0.18, 0.7, 0x1a1a1a, true);
+      K.glow(W - 1.05, 1.8, W - 1.0, 3.8, 0.8, 1.6, 0x5070c0);
+      const wy = D * 0.55;
+      K.box(0.2, wy - 0.15, W * 0.55, wy + 0.15, 0.18, 2.9, 0x8a7a68, true);
+      K.box(W * 0.55 + 1.1, wy - 0.15, W - 0.2, wy + 0.15, 0.18, 2.9, 0x8a7a68, true);
+      for (let k = 0; k < 5; k++) K.box(0.5 + k * 0.7, D - 1.2, 1.1 + k * 0.7, D - 0.5, 0.18, 0.7 + (k % 2) * 0.5, 0x7a5a3a, true);
+      K.box(W - 1.4, D - 1.4, W - 0.4, D - 0.4, 0.18, 1.1, 0x34383e, true);
+      site.safe = K.pos(W - 0.9, D - 2.1); site.safeHit = K.pos(W - 0.9, D - 0.9);
+      C.interactions.push({ x: site.safe[0], z: site.safe[1], kind: 'stash', site, label: 'Grab the gang stash (hold)' });
     },
     diner(K, W, D) {
       for (let u = 0.3; u < W - 0.3; u += 2) for (let w = 0.3; w < D - 0.3; w += 2)
@@ -485,12 +634,13 @@
       side(dU + 0.55, 0, F.W, t, 0, gh, true);
       side(dU - 0.55, 0, dU + 0.55, t, 2.25, gh, false);
       M.addCol(...F.rect(dU - 0.55, 0, dU + 0.55, t), 2.25, gh);
-      if (!abandoned) INTERIORS.house(K, F.W, F.D);
+      if (opts.stash) INTERIORS.stash(K, F.W, F.D, { name: M.GANGS[opts.gang].name + ' stash house', gang: opts.gang });
+      else if (!abandoned) INTERIORS.house(K, F.W, F.D);
       else {
         for (let k = 0; k < 10; k++) { const u = 0.5 + R() * (F.W - 1.5), w = 0.5 + R() * (F.D - 1.5); K.box(u, w, u + 0.3 + R(), w + 0.3 + R(), 0.3, 0.45, pk([0x5a4a3a, 0x3a3a3a, 0x6a6a5a]), false); }
       }
       const rr = F.rect(0, 0, F.W, F.D);
-      C.interiors.push({ x0: rr[0], z0: rr[1], x1: rr[2], z1: rr[3], name: abandoned ? 'Abandoned house' : 'House', h: gh });
+      C.interiors.push({ x0: rr[0], z0: rr[1], x1: rr[2], z1: rr[3], name: opts.stash ? M.GANGS[opts.gang].name + ' stash house' : abandoned ? 'Abandoned house' : 'House', h: gh });
     } else {
       ch.plain.box(x0, 0, z0, x1, gh, z1, siding);
       M.addCol(x0, z0, x1, z1, 0, gh + 3);
@@ -561,14 +711,16 @@
     return { x0: M.X(i) + o, z0: M.Z(j) + o, x1: M.X(i + 1) - o, z1: M.Z(j + 1) - o };
   }
   function shopPick(r, district) {
-    const list = district === 'greektown' ? ['bar', 'diner', 'bar', 'store', 'diner']
+    const list = district === 'greektown' ? ['bar', 'diner', 'bar', 'store', 'diner', 'pawn']
       : district === 'downtown' ? ['lobby', 'bar', 'diner', 'store', 'lobby']
-        : ['store', 'diner', 'bar', 'store', 'store', 'diner', 'store', 'bar'];
+        : ['store', 'diner', 'bar', 'store', 'pawn', 'diner', 'store', 'bar', 'store'];
     return r.pick(list);
   }
   function signFor(type, r) {
     switch (type) {
-      case 'store': return r.pick([0, 0, 5, 8, 12, 4]);
+      case 'store': return r.pick([0, 0, 8, 12, 4, 0]);
+      case 'pawn': return 5;
+      case 'bank': return 16;
       case 'diner': return r.pick([1, 9, 15, 1]);
       case 'bar': return 2;
       case 'gunshop': return 3;
@@ -580,7 +732,7 @@
       default: return -1;
     }
   }
-  const NAMES = { store: 'Party Store', diner: 'Coney Island Diner', bar: 'Bar', gunshop: 'Motor City Arms', lobby: 'Office Lobby', police: 'Police HQ', hospital: 'Receiving Hospital', casino: 'Greektown Casino', museum: 'Art Institute', station: 'Central Station', warehouse: 'Warehouse' };
+  const NAMES = { pawn: 'Pawn Shop', bank: 'First Motor Bank', gas: 'Gas Station', stash: 'Stash house', store: 'Party Store', diner: 'Coney Island Diner', bar: 'Bar', gunshop: 'Motor City Arms', lobby: 'Office Lobby', police: 'Police HQ', hospital: 'Receiving Hospital', casino: 'Greektown Casino', museum: 'Art Institute', station: 'Central Station', warehouse: 'Warehouse' };
   function nameFor(type, sign) {
     if (sign >= 0 && type === 'store') return U.SIGNS[sign].charAt(0) + U.SIGNS[sign].slice(1).toLowerCase() + ' shop';
     return NAMES[type] || type;
@@ -650,9 +802,12 @@
         if (L.x1 - x - w < 8) { /* absorb */ }
         const x1 = L.x1 - x - w < 8 ? L.x1 : x + w;
         const z0 = side === 'n' ? L.z0 : L.z1 - depth, z1 = side === 'n' ? L.z0 + depth : L.z1;
+        const fl = r.int(1, dist === 'greektown' ? 4 : 3);
         commercial(ch, r, x + 0.1, z0, x1 - 0.1, z1, side, {
-          type: r.chance(0.85) ? shopPick(r, dist) : null, floors: r.int(1, dist === 'greektown' ? 4 : 3),
+          type: r.chance(0.85) ? shopPick(r, dist) : null, floors: fl,
         });
+        if (x === L.x0 && r.chance(0.8)) mural(ch, r, x + 0.08, z0 + 0.6, z1 - 0.6, 0.6, 4.2 + fl * 3.5 - 0.6, -1);
+        if (x1 >= L.x1 - 0.01 && r.chance(0.8)) mural(ch, r, x1 - 0.08, z0 + 0.6, z1 - 0.6, 0.6, 4.2 + fl * 3.5 - 0.6, 1);
         if (dist === 'greektown') neon(ch, r, x + 1, x1 - 1, side === 'n' ? z0 - 0.4 : z1 + 0.4, 5.5 + r.range(0, 3));
         x = x1;
       }
@@ -676,23 +831,39 @@
     ch.glow.box(x0, y, z - 0.08, x1, y + 0.18, z + 0.08, c, 0);
   }
 
-  function genHouses(ch, i, j, r, dist, skipNW) {
+  function mural(ch, r, x, z0, z1, y0, y1, dir) {
+    const uv = U.muralUV(r.int(0, 3));
+    const xo = x + dir * 0.03;
+    if (dir < 0) ch.mural._face([[xo, y0, z0], [xo, y0, z1], [xo, y1, z1], [xo, y1, z0]], -1, 0, 0, 0xffffff, uv);
+    else ch.mural._face([[xo, y0, z1], [xo, y0, z0], [xo, y1, z0], [xo, y1, z1]], 1, 0, 0, 0xffffff, uv);
+  }
+  function flowers(g, x0, x1, z, r) {
+    for (let x = x0; x < x1 - 0.3; x += 0.45) {
+      g.box(x, 0.15, z - 0.25, x + 0.4, 0.3, z + 0.25, 0x5a3a20);
+      g.box(x + 0.05, 0.3, z - 0.18, x + 0.35, 0.42 + r() * 0.15, z + 0.18, r.pick([0xff4d6d, 0xffd166, 0xc77dff, 0xff8fab, 0xffffff, 0xf77f00, 0x4cc9f0]));
+    }
+  }
+  function genHouses(ch, i, j, r, dist, skipNW, skipSW) {
     const L = lotBounds(i, j);
     const sub = dist === 'suburbs';
-    const grass = sub ? 0x5b8a3c : 0x587a38;
+    const grass = sub ? 0x6aa84f : 0x619a43;
     ch.plain.box(L.x0, 0.15, L.z0, L.x1, 0.17, L.z1, grass, 8);
     // alley
     const am = (L.z0 + L.z1) / 2;
     ch.plain.box(L.x0, 0.17, am - 1.5, L.x1, 0.19, am + 1.5, 0x6b675f, 0);
     const n = sub ? 4 : 5;
     const fw = (L.x1 - L.x0) / n;
-    let cornerStore = !sub && r.chance(0.35);
+    let cornerStore = !sub && !skipSW && r.chance(0.35);
+    const gang = M.gangAt(i, j);
+    let stashK = gang && r.chance(0.55) ? r.int(1, n - 2) : -1;
+    if (gang) C.gangSpots.push({ x: L.x0 - 2, z: L.z0 - 2, gang });
     for (const side of ['n', 's']) {
       for (let k = 0; k < n; k++) {
         const lx0 = L.x0 + k * fw, lx1 = lx0 + fw;
         const front = side === 'n' ? L.z0 : L.z1;
         const dirz = side === 'n' ? 1 : -1;
         if (skipNW && k === 0 && side === 'n') continue;
+        if (skipSW && k < 2 && side === 's') continue;
         if (cornerStore && k === 0 && side === 's') {
           cornerStore = false;
           const zA = front + dirz * 0.0, zB = front + dirz * 16;
@@ -717,9 +888,12 @@
         const cx = lx0 + fw / 2 + r.range(-0.8, 0.8);
         const hz0 = side === 'n' ? front + setback : front - setback - hd;
         const hx0 = cx - hw / 2, hx1 = cx + hw / 2;
+        const stash = side === 'n' && k === stashK;
         house(ch, hx0, hz0, hx1, hz0 + hd, side, {
-          abandoned, burned, enterable: r.chance(sub ? 0.35 : 0.4), big: sub, doorFrac: r.chance(0.5) ? 0.3 : 0.32,
+          abandoned: abandoned && !stash, burned: burned && !stash, enterable: stash || r.chance(sub ? 0.35 : 0.4), big: sub, doorFrac: r.chance(0.5) ? 0.3 : 0.32, stash, gang,
         });
+        if (stash) C.gangSpots.push({ x: cx, z: front + dirz * 3.5, gang, stash: true });
+        else if (!abandoned && !burned && r.chance(0.7)) flowers(ch.plain, hx0 + hw * 0.66, hx1 - 0.2, side === 'n' ? hz0 - 0.5 : hz0 + hd + 0.5, r);
         // walkway + driveway
         const walkZ0 = Math.min(front, side === 'n' ? hz0 - 2.4 : hz0 + hd + 2.4), walkZ1 = Math.max(front, side === 'n' ? hz0 - 2.4 : hz0 + hd + 2.4);
         const wx = hx0 + hw * 0.3;
@@ -783,6 +957,45 @@
   }
 
   // ------------------------------------------------------------------ landmarks
+  function gasStation(ch, r, x0, z0, x1, z1) {
+    // street on the south (z1) side
+    ch.plain.box(x0, 0.15, z0, x1, 0.19, z1, 0x8c8a86, 0);
+    const brand = r.pick([[0xd62828, 0xffffff], [0x1d4ed8, 0xffd60a], [0x15803d, 0xfacc15], [0xf97316, 0xffffff]]);
+    // convenience store at the back
+    building(ch, { x0: x0 + 1, z0, x1: x0 + 15, z1: z0 + 11, door: 's', gh: 4.2, H: 4.2, style: 'brick', col: 0xf2efe8, interior: 'store', robKind: 'gas', sign: 12, name: 'Gas Station Mart', awning: brand[0], roofStuff: 'none' });
+    // canopy
+    const cx0 = x0 + 3, cx1 = x1 - 1.5, cz0 = z1 - 12.5, cz1 = z1 - 2.5;
+    ch.plain.box(cx0, 5.0, cz0, cx1, 5.7, cz1, brand[1], 0);
+    ch.glow.box(cx0 - 0.02, 5.0, cz0 - 0.02, cx1 + 0.02, 5.25, cz1 + 0.02, brand[0], 8);
+    for (let k = 0; k < 6; k++) ch.glow.box(cx0 + 1 + k * ((cx1 - cx0 - 2) / 5) - 0.6, 4.98, cz0 + 2, cx0 + 1 + k * ((cx1 - cx0 - 2) / 5) + 0.6, 5.0, cz1 - 2, 0xffffff, 1 | 2 | 4 | 16 | 32);
+    for (const [px, pz] of [[cx0 + 1.5, cz0 + 1.5], [cx1 - 1.5, cz0 + 1.5], [cx0 + 1.5, cz1 - 1.5], [cx1 - 1.5, cz1 - 1.5]]) { ch.plain.box(px - 0.25, 0.15, pz - 0.25, px + 0.25, 5.0, pz + 0.25, 0xd8d8d8); M.addCol(px - 0.25, pz - 0.25, px + 0.25, pz + 0.25, 0, 5); }
+    // pump islands
+    const midZ = (cz0 + cz1) / 2;
+    for (let k = 0; k < 2; k++) {
+      const px = cx0 + (cx1 - cx0) * (0.3 + k * 0.4);
+      ch.plain.box(px - 0.6, 0.15, midZ - 2.6, px + 0.6, 0.35, midZ + 2.6, 0xc8c8c8);
+      for (const dz of [-1.3, 1.3]) {
+        const pz = midZ + dz;
+        ch.plain.box(px - 0.4, 0.35, pz - 0.45, px + 0.4, 1.9, pz + 0.45, brand[0]);
+        ch.plain.box(px - 0.42, 1.9, pz - 0.47, px + 0.42, 2.1, pz + 0.47, brand[1]);
+        ch.glow.box(px - 0.3, 1.25, pz - 0.47, px + 0.3, 1.65, pz - 0.45, 0x80ffb0, 4 | 8);
+        ch.glow.box(px - 0.3, 1.25, pz + 0.45, px + 0.3, 1.65, pz + 0.47, 0x80ffb0, 4 | 8);
+        M.addCol(px - 0.4, pz - 0.45, px + 0.4, pz + 0.45, 0, 2.1);
+        C.pumps.push({ x: px, z: pz, alive: true });
+      }
+    }
+    // price sign
+    const sx = x1 - 1.2, sz = z1 - 1;
+    ch.plain.box(sx - 0.15, 0.15, sz - 0.15, sx + 0.15, 7, sz + 0.15, 0x555555);
+    ch.plain.box(sx - 1.4, 7, sz - 0.25, sx + 1.4, 9.4, sz + 0.25, brand[1]);
+    ch.glow.box(sx - 1.2, 7.2, sz - 0.27, sx + 1.2, 7.9, sz + 0.27, 0xff3030, 4 | 8);
+    ch.glow.box(sx - 1.2, 8.1, sz - 0.27, sx + 1.2, 8.8, sz + 0.27, brand[0], 4 | 8);
+    M.addCol(sx - 0.15, sz - 0.15, sx + 0.15, sz + 0.15, 0, 7);
+    // air pump + ice box
+    ch.plain.box(x0 + 15.5, 0.19, z0 + 2, x0 + 17, 1.3, z0 + 3, 0x2a6ad8);
+    M.addCol(x0 + 15.5, z0 + 2, x0 + 17, z0 + 3, 0, 1.3);
+    for (let k = 0; k < 2; k++) C.parking.push({ x: x0 + 18 + k * 3.2, z: z0 + 5, h: Math.PI });
+  }
   const LANDMARK = {
     rencen(ch, L, r) {
       // podium with lobby + five glass cylinders
@@ -933,6 +1146,26 @@
       commercial(ch, r, L.x0, L.z0, L.x1, L.z0 + 24, 'n', { type: 'bar', floors: 3 });
     },
     warehouses(ch, L, r) { genWarehouses(ch, L.i, L.j, r); },
+    bank(ch, L, r, dist) {
+      plaza(ch, L);
+      const x0 = L.x0 + 6, x1 = L.x1 - 6, z0 = L.z1 - 40, z1 = L.z1;
+      building(ch, { x0, z0, x1, z1, door: 's', gh: 7, H: 7 + 6 * 3.5, style: 'brick', col: 0xeee6d6, interior: 'bank', sign: -1, name: 'First Motor Bank', storefront: false });
+      // classical portico
+      for (let k = 0; k < 8; k++) { const x = x0 + 8 + k * ((x1 - x0 - 16) / 7); ch.plain.cyl(x, z1 + 2.2, 0.55, 0.15, 7, 12, 0xf4efe4); M.addCol(x - 0.55, z1 + 1.65, x + 0.55, z1 + 2.75, 0, 7); }
+      ch.plain.box(x0 + 6, 7, z1 - 0.2, x1 - 6, 8.2, z1 + 3.2, 0xf4efe4);
+      ch.plain.gable(x0 + 6, z1 - 0.2, x1 - 6, z1 + 3.2, 8.2, 2.6, 0xe8e2d4, true);
+      ch.plain.box(x0 + 6, 0.15, z1, x1 - 6, 0.45, z1 + 3.4, 0xe8e4dc);
+      const uv = U.signUV(16);
+      const bx = (x0 + x1) / 2;
+      ch.plain.box(bx - 6.3, 8.2, z1 + 3.0, bx + 6.3, 11.4, z1 + 3.2, 0x1a1a1a);
+      ch.sign._face([[bx - 6, 8.35, z1 + 3.25], [bx + 6, 8.35, z1 + 3.25], [bx + 6, 11.25, z1 + 3.25], [bx - 6, 11.25, z1 + 3.25]], 0, 0, 1, 0xffffff, uv);
+      commercial(ch, r, L.x0, L.z0, L.x0 + 34, L.z0 + 26, 'n', { type: 'diner', floors: r.int(2, 6) });
+      commercial(ch, r, L.x1 - 34, L.z0, L.x1, L.z0 + 26, 'n', { type: 'store', floors: r.int(2, 6) });
+    },
+    gas(ch, L, r, dist) {
+      genHouses(ch, L.i, L.j, r, dist, false, true);
+      gasStation(ch, r, L.x0, L.z1 - 26, L.x0 + 2 * ((L.x1 - L.x0) / (dist === 'suburbs' ? 4 : 5)) - 0.5, L.z1);
+    },
   };
   // the gunshop landmark may overlap houses on the NW corner: generator handles by clearing first house
   // (we simply shift houses: genHouses will place houses; overlapping first lot is acceptable visually? no -> skip)
@@ -947,11 +1180,19 @@
     const lamps = [];
     for (let x = L.x0 + 6; x < L.x1 - 3; x += lampEvery) { lamps.push([x, L.z0 - M.SW + curb, 1]); lamps.push([x, L.z1 + M.SW - curb, -1]); }
     for (let z = L.z0 + 6; z < L.z1 - 3; z += lampEvery) { lamps.push([L.x0 - M.SW + curb, z, 2]); lamps.push([L.x1 + M.SW - curb, z, -2]); }
+    if (dist === 'downtown' || dist === 'midtown' || dist === 'newcenter' || dist === 'greektown' || dist === 'corktown') {
+      for (let x = L.x0 + 18; x < L.x1 - 6; x += 25) for (const z of [L.z0 - M.SW + 0.9, L.z1 + M.SW - 0.9]) {
+        ch.plain.box(x - 0.6, 0.15, z - 0.6, x + 0.6, 0.45, z + 0.6, 0x6a6a66);
+        tree(ch.plain, x, z, r.range(0.75, 0.95), r.chance(0.15) ? 'autumn' : null);
+        M.addCol(x - 0.6, z - 0.6, x + 0.6, z + 0.6, 0, 3);
+      }
+    }
     for (const [x, z, d] of lamps) {
       ch.plain.box(x - 0.09, 0.15, z - 0.09, x + 0.09, 7, z + 0.09, 0x3a3d40);
       const ax = Math.abs(d) === 2 ? -Math.sign(d) * 1.4 : 0, az = Math.abs(d) === 1 ? -Math.sign(d) * 1.4 : 0;
       ch.plain.box(Math.min(x, x + ax) - 0.06, 6.9, Math.min(z, z + az) - 0.06, Math.max(x, x + ax) + 0.06, 7.0, Math.max(z, z + az) + 0.06, 0x3a3d40);
       ch.glow.box(x + ax - 0.3, 6.75, z + az - 0.3, x + ax + 0.3, 6.9, z + az + 0.3, 0xfff0c0, 0);
+      C.lamps.push(x + ax, 6.6, z + az);
       M.addCol(x - 0.12, z - 0.12, x + 0.12, z + 0.12, 0, 7);
     }
     // hydrant, trash can, bench, bus stop

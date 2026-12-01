@@ -122,6 +122,10 @@
         if (t > t0 && t < best.t) best = { t, type: 'car', car: c };
       }
     }
+    if (MC.rob && !opts.noProps) {
+      const pr = MC.rob.rayProps(origin, dir, best.t);
+      if (pr && pr.t > t0) best = { t: pr.t, type: 'prop', prop: pr.prop, nx: -dir.x, ny: -dir.y, nz: -dir.z };
+    }
     best.point = best.point || new THREE.Vector3(origin.x + dir.x * best.t, origin.y + dir.y * best.t, origin.z + dir.z * best.t);
     return best;
   };
@@ -148,6 +152,7 @@
       if (hit.car.driver && hit.car.mode === 'ai' && Math.random() < 0.5) { hit.car.leaveRails(); hit.car.mode = 'crashed'; hit.car.driver.bailT = 0.5; }
       return 'metal';
     }
+    if (hit.type === 'prop') { MC.rob.hitProp(hit.prop, p); return 'metal'; }
     if (hit.type === 'wall' || hit.type === 'ground') {
       MC.gore.burst(p.x, p.y, p.z, hit.nx, hit.ny + 0.3, hit.nz, 5, 2.5, 1, 1);
       MC.gore.burst(p.x, p.y, p.z, hit.nx, hit.ny, hit.nz, 2, 5, 1, 2);

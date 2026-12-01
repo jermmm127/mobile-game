@@ -5,7 +5,7 @@
   const V = (MC.veh = { cars: [] });
 
   const TYPES = {
-    sedan: { L: 4.6, W: 1.9, H: 1.45, maxV: 40, acc: 10, cols: [0x8a1a1a, 0x1a3a6a, 0xd8d8d8, 0x222222, 0x5a5a5a, 0x2a5a3a, 0xc8b070, 0x6a1a4a] },
+    sedan: { L: 4.6, W: 1.9, H: 1.45, maxV: 40, acc: 10, cols: [0xc81d25, 0x1d4ed8, 0xe8e8e8, 0x1a1a1a, 0x7a7f87, 0x0f7b5f, 0xe9c46a, 0x7b2cbf, 0xff7b00, 0x48cae4] },
     suv: { L: 4.9, W: 2.0, H: 1.85, maxV: 35, acc: 8.5, cols: [0x111111, 0xeeeeee, 0x3a3a44, 0x5a2a1a, 0x1a2a4a] },
     pickup: { L: 5.4, W: 2.05, H: 1.85, maxV: 36, acc: 9, cols: [0x9a2a1a, 0x2a4a7a, 0xd0d0c8, 0x3a4a2a, 0x222222] },
     muscle: { L: 4.8, W: 1.95, H: 1.28, maxV: 52, acc: 15, cols: [0xd02020, 0xf0b000, 0x1a1a1a, 0x1a50c0, 0xff7a00] },
@@ -66,9 +66,10 @@
     lg.box(hw - 0.5, 0.62, hl + 0.01, hw - 0.1, 0.82, hl + 0.06, 0xfff4d0);
     lg.box(-hw + 0.1, 0.65, -hl - 0.06, -hw + 0.45, 0.85, -hl - 0.01, 0xd01010);
     lg.box(hw - 0.45, 0.65, -hl - 0.06, hw - 0.1, 0.85, -hl - 0.01, 0xd01010);
-    if (!carMat) { carMat = new THREE.MeshLambertMaterial({ vertexColors: true }); lightMat = new THREE.MeshBasicMaterial({ vertexColors: true }); }
+    if (!carMat) { carMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x555555 }); lightMat = new THREE.MeshBasicMaterial({ vertexColors: true }); }
     const group = new THREE.Group();
     const body = new THREE.Mesh(g.geometry(), carMat);
+    body.castShadow = true;
     group.add(body);
     group.add(new THREE.Mesh(lg.geometry(), lightMat));
     let bar = null;

@@ -293,11 +293,11 @@ window.MC = window.MC || {};
     return tex(c, true);
   };
   U.SIGNS = ['LIQUOR', 'CONEY ISLAND', 'BAR', 'MOTOR CITY ARMS', 'PIZZA', 'PAWN', 'HOTEL', 'MARKET',
-    'COFFEE', 'DINER', 'POLICE', 'HOSPITAL', 'AUTO PARTS', 'CASINO', 'MUSEUM', 'BBQ'];
+    'COFFEE', 'DINER', 'POLICE', 'HOSPITAL', 'GAS & GO', 'CASINO', 'MUSEUM', 'BBQ', 'FIRST MOTOR BANK', 'TATTOO', 'NAILS', 'TACOS'];
   U.signTexture = function () {
-    const c = canvas(1024, 512), x = c.getContext('2d');
+    const c = canvas(1024, 640), x = c.getContext('2d');
     const cols = ['#ff4d6d', '#ffd166', '#06d6a0', '#ff8c42', '#ef476f', '#ffd166', '#c77dff', '#90e0ef',
-      '#f4a261', '#4cc9f0', '#4895ef', '#ff5c5c', '#ffbe0b', '#f72585', '#e0e0e0', '#ff7b00'];
+      '#f4a261', '#4cc9f0', '#4895ef', '#ff5c5c', '#ffbe0b', '#f72585', '#e0e0e0', '#ff7b00', '#ffd700', '#ff4df0', '#ff9ecf', '#7bff6b'];
     U.SIGNS.forEach((s, k) => {
       const px = (k % 4) * 256, py = Math.floor(k / 4) * 128;
       x.fillStyle = '#141018'; x.fillRect(px, py, 256, 128);
@@ -307,16 +307,48 @@ window.MC = window.MC || {};
       const fs = s.length > 10 ? 30 : s.length > 6 ? 40 : 54;
       x.font = `900 ${fs}px Arial Black, Arial, sans-serif`;
       x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillText(s, px + 128, py + 66);
+      x.fillText(s, px + 128, py + 66, 228);
       x.shadowBlur = 0;
     });
     const t = tex(c, false);
     return t;
   };
   U.signUV = function (k) {
-    const u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / 4;
-    const u1 = u0 + 0.25, v0 = v1 - 0.25;
+    const u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / 5;
+    const u1 = u0 + 0.25, v0 = v1 - 0.2;
     return [u0, v0, u1, v0, u1, v1, u0, v1];
+  };
+  // 2x2 atlas of colourful street murals
+  U.muralTexture = function () {
+    const S = 512, c = canvas(S * 2, S * 2), x = c.getContext('2d');
+    const r = U.rng(313);
+    const pals = [['#ff006e', '#fb5607', '#ffbe0b', '#3a86ff', '#8338ec'], ['#06d6a0', '#118ab2', '#ffd166', '#ef476f', '#073b4c'],
+      ['#f72585', '#7209b7', '#4cc9f0', '#f8f9fa', '#3a0ca3'], ['#ffb703', '#fb8500', '#219ebc', '#023047', '#8ecae6']];
+    const words = ['DETROIT', 'MOTOR CITY', '313', 'D-TOWN'];
+    for (let k = 0; k < 4; k++) {
+      const ox = (k % 2) * S, oy = Math.floor(k / 2) * S, p = pals[k];
+      x.save(); x.beginPath(); x.rect(ox, oy, S, S); x.clip();
+      const g = x.createLinearGradient(ox, oy, ox + S, oy + S); g.addColorStop(0, p[0]); g.addColorStop(1, p[3]);
+      x.fillStyle = g; x.fillRect(ox, oy, S, S);
+      for (let q = 0; q < 14; q++) {
+        x.fillStyle = p[r.int(0, 4)]; x.globalAlpha = 0.85;
+        x.beginPath();
+        if (q % 3 === 0) x.arc(ox + r() * S, oy + r() * S, 30 + r() * 110, 0, 7);
+        else { x.moveTo(ox + r() * S, oy + r() * S); for (let t = 0; t < 4; t++) x.lineTo(ox + r() * S, oy + r() * S); }
+        x.fill();
+      }
+      x.globalAlpha = 1;
+      x.font = '900 ' + (words[k].length > 6 ? 78 : 130) + 'px Arial Black, Arial';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.lineWidth = 12; x.strokeStyle = '#111'; x.strokeText(words[k], ox + S / 2, oy + S * 0.55);
+      x.fillStyle = p[2] === '#f8f9fa' ? '#ffd60a' : '#ffffff'; x.fillText(words[k], ox + S / 2, oy + S * 0.55);
+      x.restore();
+    }
+    return tex(c, false);
+  };
+  U.muralUV = function (k) {
+    const u0 = (k % 2) / 2, v1 = 1 - Math.floor(k / 2) / 2;
+    return [u0, v1 - 0.5, u0 + 0.5, v1 - 0.5, u0 + 0.5, v1, u0, v1];
   };
   U.splatTexture = function (dark) {
     const S = 128, c = canvas(S, S), x = c.getContext('2d');
@@ -341,4 +373,64 @@ window.MC = window.MC || {};
     x.fillStyle = g; x.fillRect(0, 0, 32, 32);
     return tex(c, false);
   };
+})();
+
+// ---------- Merge: combine THREE geometries (with per-part colour + transform) into one ----------
+(function () {
+  const U = MC.U;
+  const o3 = new THREE.Object3D();
+  U.mat4 = function (x, y, z, rx, ry, rz, sx, sy, sz) {
+    o3.position.set(x || 0, y || 0, z || 0);
+    o3.rotation.set(rx || 0, ry || 0, rz || 0);
+    o3.scale.set(sx === undefined ? 1 : sx, sy === undefined ? (sx === undefined ? 1 : sx) : sy, sz === undefined ? (sx === undefined ? 1 : sx) : sz);
+    o3.updateMatrix();
+    return o3.matrix.clone();
+  };
+  class Merge {
+    constructor() { this.p = []; this.n = []; this.c = []; this.i = []; this.v = 0; }
+    add(geo, col, m) {
+      const g = geo.index ? geo.clone() : geo.clone();
+      if (m) g.applyMatrix4(m);
+      const pos = g.attributes.position, nor = g.attributes.normal;
+      const c = U.rgb(col), base = this.v;
+      for (let k = 0; k < pos.count; k++) {
+        this.p.push(pos.getX(k), pos.getY(k), pos.getZ(k));
+        this.n.push(nor.getX(k), nor.getY(k), nor.getZ(k));
+        this.c.push(c[0], c[1], c[2]);
+      }
+      if (g.index) for (let k = 0; k < g.index.count; k++) this.i.push(base + g.index.getX(k));
+      else for (let k = 0; k < pos.count; k++) this.i.push(base + k);
+      this.v += pos.count;
+      g.dispose();
+      return this;
+    }
+    // helpers ---------------------------------------------------------------
+    box(w, h, d, col, x, y, z, rx, ry, rz) { return this.add(Merge.BOX, col, U.mat4(x, y, z, rx, ry, rz, w, h, d)); }
+    sphere(rx_, ry_, rz_, col, x, y, z, ax, ay, az) { return this.add(Merge.SPH, col, U.mat4(x, y, z, ax, ay, az, rx_, ry_, rz_)); }
+    // cylinder along Y from y0 to y1 (tapered r0 -> r1), at x,z; optional rotation
+    cyl(r0, r1, len, col, x, y, z, rx, ry, rz, seg) {
+      const g = new THREE.CylinderGeometry(r1, r0, len, seg || 10, 1);
+      this.add(g, col, U.mat4(x, y, z, rx, ry, rz, 1, 1, 1));
+      g.dispose();
+      return this;
+    }
+    lathe(profile, col, sx, sz, x, y, z, seg) {
+      const g = new THREE.LatheGeometry(profile.map((p) => new THREE.Vector2(p[0], p[1])), seg || 14);
+      this.add(g, col, U.mat4(x, y, z, 0, 0, 0, sx || 1, 1, sz || 1));
+      g.dispose();
+      return this;
+    }
+    geometry() {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+      g.setIndex(this.i);
+      g.computeBoundingBox(); g.computeBoundingSphere();
+      return g;
+    }
+  }
+  Merge.BOX = new THREE.BoxGeometry(1, 1, 1);
+  Merge.SPH = new THREE.SphereGeometry(1, 12, 9);
+  U.Merge = Merge;
 })();

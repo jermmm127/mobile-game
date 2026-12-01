@@ -3,7 +3,7 @@
 (function () {
   const U = MC.U, M = MC.map;
   const G = (MC.game = {
-    running: false, time: 0, tod: 17.5, heat: 0, stars: 0, wanted: 0, lostT: 0, pickups: [], prompt: '',
+    running: false, time: 0, tod: 13.5, heat: 0, stars: 0, wanted: 0, lostT: 0, pickups: [], prompt: '',
     stats: { kills: 0, cops: 0, cars: 0, limbs: 0 }, settings: { sens: 1, vol: 0.7, gore: 1.5, quality: 'auto' }, god: false,
   });
   try { Object.assign(G.settings, JSON.parse(localStorage.getItem('motorcity.settings') || '{}')); } catch (e) { /* ignore */ }
@@ -34,11 +34,11 @@
 
   // ------------------------------------------------------------------ crime & wanted level
   const TH = [0, 1, 3, 6, 10, 16];
-  G.crime = function (amount, x, z) {
+  G.crime = function (amount, x, z, force) {
     // only counts when someone can see it
     let witnesses = 0;
     for (const p of MC.peds.list) if (!p.dead && !p.inCar && Math.abs(p.x - x) < 40 && Math.abs(p.z - z) < 40) { witnesses++; if (witnesses > 1) break; }
-    if (!witnesses && G.stars === 0 && amount < 1) return;
+    if (!force && !witnesses && G.stars === 0 && amount < 1) return;
     G.heat = Math.min(20, G.heat + amount);
     const before = G.stars;
     let s = 0; for (let k = 1; k <= 5; k++) if (G.heat >= TH[k]) s = k;
@@ -185,7 +185,20 @@
   G.interact = function () {
     const pl = MC.player;
     const it = nearestInteraction(pl);
-    if (!it) return;
+    if (!it) {
+      // chat with a nearby pedestrian
+      let best = null, bd = 2.2;
+      for (const p of MC.peds.list) { if (p.dead || p.inCar || p.removed || p.state === 'fight') continue; const d = Math.hypot(p.x - pl.x, p.z - pl.z); if (d < bd) { bd = d; best = p; } }
+      if (best) {
+        MC.dialog.say(pl, U.pick(['Hey.', 'What\'s good?', 'Yo.', 'How you doin\'?']), 1.6);
+        const line = best.gang ? MC.dialog.line('gangWarn') : best.home ? MC.dialog.line('greet') : MC.dialog.line('talk');
+        setTimeout(() => MC.dialog.say(best, line, 3), 600);
+        if (!best.home && !best.gang) { best.h = Math.atan2(pl.x - best.x, pl.z - best.z); best.talkT = 3; }
+      }
+      return;
+    }
+    if (MC.rob.isHold(it.kind)) return;
+    if (it.site && (it.kind === 'snack' || it.kind === 'pawn' || it.kind === 'bank')) { MC.rob.talk(it); return; }
     const pay = (n) => { if (pl.cash < n) { MC.hud.toast('Not enough cash', 1000); return false; } pl.cash -= n; MC.audio && MC.audio.cash(); return true; };
     switch (it.kind) {
       case 'snack': if (pay(15)) { pl.hp = Math.min(100, pl.hp + 25); pl.items.snack++; MC.hud.toast('+25 HP, coney dog for later', 1200); } break;
@@ -208,6 +221,7 @@
   function nearestInteraction(pl) {
     let best = null, bd = 1.9;
     for (const it of MC.city.interactions) {
+      if (MC.rob.isHold(it.kind)) continue;
       const d = Math.hypot(it.x - pl.x, it.z - pl.z);
       if (d < bd) { bd = d; best = it; }
     }
@@ -219,6 +233,8 @@
     if (pl.dead) return;
     const t = MC.input.touch;
     if (pl.inCar) { if (pl.inCar.speed < 8) G.prompt = (t ? 'CAR' : 'F') + ' — exit vehicle'; return; }
+    const h = MC.rob.nearestHold();
+    if (h) { G.prompt = (t ? 'Hold USE' : 'Hold E') + ' — ' + h.label; return; }
     const it = nearestInteraction(pl);
     if (it) { G.prompt = (t ? 'USE' : 'E') + ' — ' + it.label; return; }
     const c = pl.nearestCar();
@@ -227,7 +243,47 @@
 
   // ------------------------------------------------------------------ day / night
   let sun, hemi, sky, fogC;
-  const DAY = new THREE.Color(0x9cc4e4), DUSK = new THREE.Color(0xe08a5a), NIGHT = new THREE.Color(0x0c1220);
+  const DAY = new THREE.Color(0x8ec5f2), DUSK = new THREE.Color(0xff9a5c), NIGHT = new THREE.Color(0x0b1430);
+  const ZDAY = new THREE.Color(0x2f7fd8), ZDUSK = new THREE.Color(0x4a3a8a), ZNIGHT = new THREE.Color(0x02040c);
+  let skyDome, clouds = [], halos, zen = new THREE.Color();
+  function makeSky(scene) {
+    const geo = new THREE.SphereGeometry(1, 24, 16);
+    const m = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(1, 0.9, 0.7) }, night: { value: 0 } },
+      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'uniform vec3 top; uniform vec3 hor; uniform vec3 sun; uniform vec3 sunCol; uniform float night; varying vec3 vP;' +
+        'float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }' +
+        'void main(){ float y = max(vP.y, 0.0); vec3 c = mix(hor, top, pow(y, 0.55));' +
+        ' float s = max(dot(vP, normalize(sun)), 0.0); c += sunCol * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.35) * (1.0 - night * 0.8);' +
+        ' if (vP.y > 0.05) { vec2 g = floor(vP.xz / (vP.y + 0.3) * 260.0); float st = step(0.997, h(g)); c += vec3(st) * night * 0.9; }' +
+        ' if (vP.y < 0.0) c = hor; gl_FragColor = vec4(c, 1.0); }',
+    });
+    skyDome = new THREE.Mesh(geo, m);
+    skyDome.scale.setScalar(1500); skyDome.renderOrder = -1; skyDome.frustumCulled = false;
+    scene.add(skyDome);
+    // soft clouds
+    const c = U.canvas(256, 128), x = c.getContext('2d');
+    for (let k = 0; k < 26; k++) { const gx = 40 + Math.random() * 176, gy = 50 + Math.random() * 40, r = 18 + Math.random() * 30; const gr = x.createRadialGradient(gx, gy, 0, gx, gy, r); gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 256, 128); }
+    const cm = new THREE.SpriteMaterial({ map: U.tex(c), transparent: true, depthWrite: false, fog: false });
+    for (let k = 0; k < 18; k++) {
+      const s = new THREE.Sprite(cm.clone());
+      const a = Math.random() * Math.PI * 2, d = 500 + Math.random() * 600;
+      s.userData = { a, d, y: 220 + Math.random() * 180, v: 0.004 + Math.random() * 0.006 };
+      s.scale.set(380 + Math.random() * 300, 140 + Math.random() * 80, 1);
+      scene.add(s); clouds.push(s);
+    }
+    // street-lamp glow halos
+    const L = MC.city.lamps;
+    const hg = new THREE.BufferGeometry();
+    hg.setAttribute('position', new THREE.Float32BufferAttribute(L, 3));
+    const hc = U.canvas(64, 64), hx = hc.getContext('2d'); const rg = hx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    rg.addColorStop(0, 'rgba(255,230,170,0.9)'); rg.addColorStop(0.25, 'rgba(255,200,120,0.35)'); rg.addColorStop(1, 'rgba(255,180,80,0)');
+    hx.fillStyle = rg; hx.fillRect(0, 0, 64, 64);
+    halos = new THREE.Points(hg, new THREE.PointsMaterial({ size: 7, map: U.tex(hc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, sizeAttenuation: true }));
+    halos.frustumCulled = false;
+    scene.add(halos);
+  }
   G.clockStr = function () {
     const h = Math.floor(G.tod), m = Math.floor((G.tod - h) * 60);
     const hh = ((h + 11) % 12) + 1;
@@ -239,15 +295,32 @@
     const sunUp = Math.sin(((t - 6) / 12) * Math.PI); // 1 at noon, <0 at night
     const day = U.clamp(sunUp * 1.6 + 0.2, 0, 1);
     const dusk = U.clamp(1 - Math.abs(sunUp) * 4, 0, 1) * (sunUp > -0.3 ? 1 : 0);
-    sky.copy(NIGHT).lerp(DAY, day).lerp(DUSK, dusk * 0.55);
+    sky.copy(NIGHT).lerp(DAY, day).lerp(DUSK, dusk * 0.6);
+    zen.copy(ZNIGHT).lerp(ZDAY, day).lerp(ZDUSK, dusk * 0.5);
     MC.scene.background = sky;
     MC.scene.fog.color.copy(sky);
-    sun.intensity = 0.12 + day * 0.55;
-    sun.color.setHSL(0.1, dusk * 0.6, 0.9);
-    hemi.intensity = 0.3 + day * 0.32;
+    sun.intensity = 0.1 + day * 0.62;
+    sun.color.setHSL(0.09, 0.25 + dusk * 0.6, 0.62 + day * 0.28);
+    hemi.intensity = 0.3 + day * 0.34;
+    hemi.color.setHSL(0.58, 0.45, 0.55 + day * 0.25);
+    hemi.groundColor.setHSL(0.08, 0.35, 0.2 + day * 0.15);
     const ang = ((t - 6) / 12) * Math.PI;
-    sun.position.set(MC.player.x + Math.cos(ang) * 300, Math.max(40, Math.sin(ang) * 400), MC.player.z + 120);
+    const sx = Math.cos(ang), sy = Math.max(0.15, Math.sin(ang)), sz = 0.35;
+    sun.position.set(MC.player.x + sx * 120, sy * 160, MC.player.z + sz * 120);
     sun.target.position.set(MC.player.x, 0, MC.player.z);
+    if (skyDome) {
+      skyDome.position.copy(G.camera.position);
+      const u = skyDome.material.uniforms;
+      u.top.value.copy(zen); u.hor.value.copy(sky); u.sun.value.set(Math.cos(ang), Math.sin(ang), sz); u.night.value = 1 - day;
+      u.sunCol.value.setHSL(0.08, 0.9, 0.55 + day * 0.3);
+      for (const c of clouds) {
+        c.userData.a += c.userData.v * dt * 0.05;
+        c.position.set(G.camera.position.x + Math.sin(c.userData.a) * c.userData.d, c.userData.y, G.camera.position.z + Math.cos(c.userData.a) * c.userData.d);
+        c.material.opacity = 0.25 + day * 0.65;
+        c.material.color.copy(sky).lerp(new THREE.Color(1, 1, 1), 0.3 + day * 0.6);
+      }
+      halos.material.opacity = U.clamp((1 - day) * 1.3 - 0.2, 0, 1);
+    }
     const night = 1 - day;
     const m = MC.city.mats;
     m.brick.emissiveIntensity = m.tower.emissiveIntensity = night * 1.1;
@@ -265,7 +338,11 @@
     G.far = q === 'low' ? 260 : q === 'med' ? 380 : 520;
     G.maxCars = q === 'low' ? 22 : q === 'med' ? 30 : 38;
     G.maxPeds = q === 'low' ? 28 : q === 'med' ? 40 : 55;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'low' ? 1 : q === 'med' ? 1.25 : 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'low' ? 1.25 : q === 'med' ? 1.5 : 2));
+    const shadows = q !== 'low';
+    renderer.shadowMap.enabled = shadows;
+    if (sun) { sun.castShadow = shadows; sun.shadow.mapSize.set(q === 'high' ? 2048 : 1024, q === 'high' ? 2048 : 1024); }
+    if (MC.city.chunks) for (const ch of MC.city.chunks) for (const m of ch.ext) m.receiveShadow = shadows;
     camera.far = G.far + 600; camera.updateProjectionMatrix();
     scene.fog.near = G.far * 0.35; scene.fog.far = G.far;
   };
@@ -282,8 +359,15 @@
     hemi = new THREE.HemisphereLight(0xcfe3ff, 0x4a4030, 0.75);
     scene.add(hemi);
     sun = new THREE.DirectionalLight(0xfff2dd, 0.9);
+    sun.shadow.camera.left = -45; sun.shadow.camera.right = 45; sun.shadow.camera.top = 45; sun.shadow.camera.bottom = -45;
+    sun.shadow.camera.near = 10; sun.shadow.camera.far = 400; sun.shadow.bias = -0.0008;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     scene.add(sun); scene.add(sun.target);
     MC.city.build(scene);
+    makeSky(scene);
+    MC.rob.init(scene);
+    MC.dialog.init();
+    G.applyQuality();
     MC.gore.init(scene);
     MC.gore.level = G.settings.gore;
     MC.weapons.init(scene);
@@ -297,10 +381,21 @@
       const s = r.range(12, L.len - 18);
       MC.city.parking.push({ x: L.sx + L.dx * s + L.rx * 2.0, z: L.sz + L.dz * s + L.rz * 2.0, h: L.heading });
     }
-    window.addEventListener('resize', () => {
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
-    });
+    const fit = () => {
+      const vv = window.visualViewport;
+      const w = Math.round(vv ? vv.width : window.innerWidth), h = Math.round(vv ? vv.height : window.innerHeight);
+      if (w < 10 || h < 10) return;
+      renderer.setSize(w, h, true);
+      camera.aspect = w / h; camera.updateProjectionMatrix();
+      document.documentElement.style.setProperty('--vh', h + 'px');
+      document.documentElement.style.setProperty('--vw', w + 'px');
+      document.body.classList.toggle('portrait', h > w);
+    };
+    G.fit = fit;
+    window.addEventListener('resize', fit);
+    window.addEventListener('orientationchange', () => { setTimeout(fit, 120); setTimeout(fit, 500); });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
+    fit();
     // warm up traffic around the player
     const pl = MC.player;
     for (let k = 0; k < 30; k++) MC.veh.traffic(0, pl.x, pl.z, 0, 0, G.maxCars);
@@ -380,8 +475,11 @@
     for (const p of MC.peds.list.slice()) p.update(dt, G.time, phase);
     police(dt);
     MC.gore.update(dt);
+    if (sun.castShadow) { sun.shadow.camera.updateProjectionMatrix(); }
     MC.weapons.update(dt);
     updatePickups(dt);
+    MC.rob.update(dt);
+    MC.dialog.update(dt, camera);
     const cf = pl.camFwd || { x: 0, z: 1 };
     const fl = Math.hypot(cf.x, cf.z) || 1;
     MC.veh.traffic(dt, pl.x, pl.z, cf.x / fl, cf.z / fl, G.maxCars);

@@ -24,7 +24,7 @@
   };
   P.spawnChar = function () {
     if (P.char) P.char.dispose();
-    P.char = new MC.Char({ skin: 0xc68642, shirt: 0xf2f2f2, pants: 0x2c3e66, hair: 0x111111, shoes: 0x111111, jacket: 0x3a2a1e, scale: 1 });
+    P.char = new MC.Char({ female: false, skin: 0xc68642, shirt: 0xf2f2f2, pants: 0x2c3e66, hair: 0x111111, shoes: 0x111111, sole: 0xffffff, jacket: 0x4a2e1a, hairStyle: 'fade', beard: true, scale: 1 });
     MC.scene.add(P.char.group);
     P.equip(P.weapon, true);
   };
@@ -79,6 +79,7 @@
     if (c.driver) {
       const d = c.driver;
       c.ejectDriver();
+      setTimeout(() => MC.dialog.say(d, MC.dialog.line('carjacked'), 2.5), 300);
       MC.audio && MC.audio.scream(d.x, d.z);
       MC.game.crime(c.type === 'police' ? 2 : 0.9, P.x, P.z);
       MC.hud.toast(c.type === 'police' ? 'Stole a police cruiser!' : 'Carjacked!', 1400);
@@ -116,6 +117,7 @@
     P.camPitch = U.clamp(P.camPitch - I.lookY * sens, -1.2, 1.0);
     I.lookX = 0; I.lookY = 0;
     P.freeLookT -= dt;
+    if (MC.dialog.open) { I.lookX = 0; I.lookY = 0; }
     if (P.dead) {
       P.deadT += dt;
       P.char.updateDead(dt, MC.gore.groundY(P.x, P.z) - 0.02);
@@ -315,7 +317,7 @@
       return;
     }
     if (I.consume('KeyR') && def.mag && inv.mag < def.mag && inv.reserve > 0) { startReload(def); return; }
-    if (MC.hud.wheelOpen || MC.hud.modalOpen()) { I.pressed.Fire = false; return; }
+    if (MC.hud.wheelOpen || MC.hud.modalOpen() || MC.dialog.open) { I.pressed.Fire = false; return; }
     const pressed = I.consume('Fire');
     const want = def.auto ? I.fire : pressed;
     if (!want || P.fireT > 0) return;
