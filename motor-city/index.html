@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0b10">
+<title>Motor City</title>
+<style>
+:root { --accent: #ffcc33; --hp: #4cd964; --ar: #4aa3ff; --panel: rgba(10,10,14,0.82); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: "Arial Black", Arial, Helvetica, sans-serif; color: #fff; touch-action: none; }
+canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#minimapWrap { position: absolute; left: 16px; bottom: 16px; width: 170px; height: 170px; border-radius: 50%; border: 3px solid rgba(0,0,0,0.7); box-shadow: 0 0 0 2px rgba(255,255,255,0.25); overflow: hidden; background: #000; }
+#minimap { width: 100%; height: 100%; }
+#bars { position: absolute; left: 16px; bottom: 194px; width: 170px; }
+.bar { height: 7px; background: rgba(0,0,0,0.55); margin-top: 4px; border-radius: 2px; overflow: hidden; }
+.bar > div { height: 100%; transition: width .2s; }
+#hpBar { background: var(--hp); } #arBar { background: var(--ar); }
+#topRight { position: absolute; right: 18px; top: 14px; text-align: right; }
+#clock { font-size: 15px; opacity: .9; text-shadow: 0 2px 3px #000; }
+#cash { font-size: 30px; color: #8dff8d; text-shadow: 0 2px 0 #062, 0 3px 6px #000; letter-spacing: 1px; }
+#weapon { margin-top: 6px; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+#wIcon { font-size: 30px; filter: drop-shadow(0 2px 2px #000); }
+#wName { font-size: 13px; opacity: .85; text-shadow: 0 2px 3px #000; }
+#wAmmo { font-size: 20px; text-shadow: 0 2px 3px #000; }
+#stars { margin-top: 4px; font-size: 26px; letter-spacing: 2px; color: rgba(255,255,255,0.18); text-shadow: 0 2px 2px #000; }
+#stars .on { color: #fff; }
+#stars .blink { animation: blink .5s infinite; }
+@keyframes blink { 50% { opacity: .2; } }
+#locWrap { position: absolute; right: 18px; bottom: 18px; text-align: right; }
+#loc { font-size: 26px; color: #fff; text-shadow: 0 2px 0 #000, 0 0 10px #000; opacity: 0; transform: translateY(8px); transition: all .4s; font-style: italic; }
+#loc.on { opacity: 1; transform: none; }
+#street { font-size: 13px; opacity: .8; text-shadow: 0 2px 3px #000; font-family: Arial, sans-serif; font-weight: bold; }
+#speedo { position: absolute; right: 18px; bottom: 80px; font-size: 26px; text-shadow: 0 2px 3px #000; display: none; }
+#xhair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%,-50%); }
+#xhair::before, #xhair::after { content: ""; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
+#xhair::before { left: 10px; top: 2px; width: 2px; height: 18px; } #xhair::after { top: 10px; left: 2px; height: 2px; width: 18px; }
+#hitmark { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-50%,-50%) rotate(45deg); opacity: 0; }
+#hitmark::before, #hitmark::after { content: ""; position: absolute; background: #ff3030; }
+#hitmark::before { left: 14px; top: 0; width: 2px; height: 30px; } #hitmark::after { top: 14px; left: 0; height: 2px; width: 30px; }
+#hitmark.on { animation: hm .25s; }
+@keyframes hm { 0% { opacity: 1; } 100% { opacity: 0; } }
+#dmg { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(170,0,0,0.85) 100%); }
+#hitDir { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; opacity: 0; transform: translate(-50%,-50%); }
+#hitDir::before { content: ""; position: absolute; left: 50%; top: 0; width: 60px; height: 14px; transform: translateX(-50%); border-radius: 50% 50% 0 0; background: rgba(255,30,30,0.85); }
+#toast { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); font-size: 18px; padding: 8px 16px; background: rgba(0,0,0,0.6); border-radius: 4px; opacity: 0; transition: opacity .3s; white-space: nowrap; }
+#toast.on { opacity: 1; }
+#bigMsg { position: absolute; left: 0; right: 0; top: 35%; text-align: center; font-size: 54px; color: var(--accent); text-shadow: 0 3px 0 #000; opacity: 0; transition: opacity .4s; }
+#bigMsg small { display: block; font-size: 18px; color: #fff; }
+#bigMsg.on { opacity: 1; }
+#prompt { position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); font-family: Arial, sans-serif; font-weight: bold; font-size: 16px; background: rgba(0,0,0,0.65); padding: 8px 14px; border-radius: 4px; border-left: 3px solid var(--accent); display: none; white-space: nowrap; }
+#fps { position: absolute; left: 50%; bottom: 4px; font: 11px monospace; opacity: .45; display: none; }
+body.showfps #fps { display: block; }
+#deathScreen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; background: rgba(90,0,0,0.35); opacity: 0; transition: opacity 1s; }
+#deathScreen.on { opacity: 1; }
+#deathScreen h1 { font-size: 72px; margin: 0; color: #c8102e; text-shadow: 0 4px 0 #000; letter-spacing: 4px; }
+#deathScreen p { font-family: Arial; font-weight: bold; }
+#scope { position: absolute; inset: 0; display: none; background: radial-gradient(circle at center, rgba(0,0,0,0) 0, rgba(0,0,0,0) 32vmin, #000 32.3vmin); }
+#scope::before, #scope::after { content: ""; position: absolute; background: rgba(0,0,0,.9); }
+#scope::before { left: 50%; top: 18vh; bottom: 18vh; width: 2px; } #scope::after { top: 50%; left: 30vw; right: 30vw; height: 2px; }
+body.scoped #scope { display: block; } body.scoped #xhair { display: none !important; }
+/* weapon wheel */
+#wheel { position: fixed; left: 50%; top: 50%; width: min(78vmin, 520px); height: min(78vmin, 520px); transform: translate(-50%,-50%) scale(.9); border-radius: 50%; background: radial-gradient(circle, rgba(0,0,0,0.25) 0 25%, rgba(10,10,14,0.78) 26% 100%); opacity: 0; pointer-events: none; transition: all .12s; }
+#wheel.on { opacity: 1; transform: translate(-50%,-50%) scale(1); pointer-events: auto; }
+#wheelName { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); font-size: 15px; text-align: center; width: 40%; color: var(--accent); }
+.wseg { position: absolute; width: 22%; height: 22%; transform: translate(-50%,-50%); border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(255,255,255,0.06); border: 2px solid rgba(255,255,255,0.12); cursor: pointer; transition: all .08s; }
+.wseg b { font-size: 30px; } .wseg span { font-size: 9px; text-align: center; font-family: Arial; font-weight: bold; } .wseg i { font-size: 10px; font-style: normal; opacity: .7; font-family: monospace; }
+.wseg.sel { background: rgba(255,204,51,0.3); border-color: var(--accent); transform: translate(-50%,-50%) scale(1.12); }
+/* panels */
+.modal { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.55); pointer-events: auto; z-index: 20; }
+.modal.on { display: flex; }
+.panel { background: var(--panel); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 18px; max-width: 94vw; max-height: 92vh; overflow: auto; }
+.panel h2 { margin: 0 0 12px; font-size: 22px; color: var(--accent); letter-spacing: 1px; }
+.panel h3 { margin: 12px 0 8px; font-size: 13px; opacity: .7; letter-spacing: 2px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.icell { position: relative; background: rgba(255,255,255,0.06); border: 2px solid transparent; border-radius: 6px; padding: 10px 6px; text-align: center; cursor: pointer; display: flex; flex-direction: column; gap: 3px; font-family: Arial; font-weight: bold; }
+.icell b { font-size: 28px; } .icell span { font-size: 12px; } .icell small { font-size: 11px; opacity: .65; } .icell em { position: absolute; left: 6px; top: 4px; font-size: 10px; opacity: .5; font-style: normal; }
+.icell.sel { border-color: var(--accent); background: rgba(255,204,51,0.15); }
+.icell button, .btn { margin-top: 4px; background: var(--accent); color: #111; border: 0; border-radius: 4px; padding: 6px 10px; font-weight: 900; font-family: inherit; cursor: pointer; }
+#invStats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; font-family: Arial; font-size: 13px; }
+#invStats div { background: rgba(255,255,255,0.05); padding: 6px 8px; border-radius: 4px; } #invStats b { float: right; color: var(--accent); }
+.close { float: right; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.3); border-radius: 4px; padding: 4px 10px; cursor: pointer; font-family: inherit; }
+#bigmap .panel { width: 94vw; height: 92vh; display: flex; flex-direction: column; }
+#bigmapCanvas { flex: 1; width: 100%; min-height: 0; }
+#pause .panel { width: min(420px, 92vw); font-family: Arial; }
+#pause label { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; gap: 12px; font-weight: bold; font-size: 14px; }
+#pause .keys { font-size: 12px; opacity: .75; line-height: 1.6; margin-top: 10px; }
+/* start screen */
+#start { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; flex-direction: column; background: radial-gradient(ellipse at 50% 30%, #3a1f2e 0%, #0b0b12 70%); text-align: center; padding: 16px; }
+#start h1 { font-size: clamp(44px, 11vw, 110px); margin: 0; line-height: .9; letter-spacing: 2px; background: linear-gradient(180deg, #ffe08a, #ff7a3a 55%, #c8102e); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 0 #000); font-style: italic; }
+#start .sub { font-family: Arial; font-weight: bold; letter-spacing: 6px; opacity: .7; margin: 6px 0 24px; font-size: 13px; }
+#play { font-size: 22px; padding: 14px 44px; border-radius: 6px; background: var(--accent); color: #111; border: 0; font-family: inherit; cursor: pointer; box-shadow: 0 4px 0 #a07800; }
+#play:disabled { opacity: .5; }
+#loading { font-family: Arial; margin-top: 14px; opacity: .7; font-size: 13px; }
+#startKeys { font-family: Arial; font-size: 12px; opacity: .6; margin-top: 22px; line-height: 1.7; max-width: 560px; }
+.warn { font-family: Arial; font-size: 11px; opacity: .5; margin-top: 10px; }
+/* touch controls */
+#touchLayer { position: fixed; inset: 0; display: none; pointer-events: auto; }
+body.touch #touchLayer { display: block; }
+#joy { position: fixed; width: 140px; height: 140px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.06); left: 40px; bottom: 60px; opacity: .0; pointer-events: none; transition: opacity .15s; }
+#joy.on { opacity: 1; }
+#joyKnob { position: absolute; left: 45px; top: 45px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.4); }
+.tb { position: fixed; width: 58px; height: 58px; border-radius: 50%; background: rgba(0,0,0,0.38); border: 2px solid rgba(255,255,255,0.35); display: none; align-items: center; justify-content: center; font-size: 11px; font-family: Arial; font-weight: bold; color: #fff; pointer-events: auto; z-index: 5; }
+body.touch .tb { display: flex; }
+.tb.down { background: rgba(255,204,51,0.5); } .tb.lit { border-color: var(--accent); color: var(--accent); }
+#bFire { right: 22px; bottom: 24px; width: 86px; height: 86px; font-size: 14px; background: rgba(200,20,40,0.45); }
+#bAim { right: 122px; bottom: 30px; } #bJump { right: 30px; bottom: 124px; } #bReload { right: 112px; bottom: 112px; width: 50px; height: 50px; font-size: 10px; }
+#bEnter { right: 196px; bottom: 30px; } #bUse { right: 186px; bottom: 112px; width: 50px; height: 50px; } #bWheel { left: 14px; top: 214px; width: 54px; height: 54px; }
+#bInv { left: 66px; top: 160px; width: 44px; height: 44px; } #bSprint { left: 18px; bottom: 18px; width: 52px; height: 52px; } #bMap { left: 14px; top: 160px; width: 44px; height: 44px; }
+#bBrake { right: 122px; bottom: 30px; display: none !important; } body.touch.driving #bBrake { display: flex !important; }
+body.touch.driving #bJump, body.touch.driving #bAim, body.touch.driving #bSprint, body.touch.driving #bUse { display: none; }
+#bPause { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); width: 40px; height: 30px; border-radius: 6px; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.3); color: #fff; display: none; pointer-events: auto; z-index: 5; font-size: 14px; }
+body.touch #bPause { display: block; }
+body.touch #minimapWrap { width: 112px; height: 112px; left: 12px; top: 12px; bottom: auto; }
+body.touch #bars { left: 12px; top: 130px; bottom: auto; width: 112px; }
+body.touch #locWrap { right: auto; left: 138px; top: 10px; bottom: auto; text-align: left; }
+body.touch #loc { font-size: 20px; }
+body.touch #topRight { top: 8px; }
+body.touch #cash { font-size: 22px; } body.touch #stars { font-size: 18px; }
+body.touch #prompt { bottom: auto; top: 26%; }
+@media (max-height: 420px) { body.touch #minimapWrap { width: 96px; height: 96px; } body.touch #bars { top: 114px; width: 96px; } body.touch #bMap { top: 140px; } body.touch #bInv { top: 140px; } body.touch #bWheel { top: 192px; } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="touchLayer"></div>
+<div id="joy"><div id="joyKnob"></div></div>
+<div id="hud">
+  <div id="fps"></div>
+  <div id="scope"></div>
+  <div id="dmg"></div>
+  <div id="hitDir"></div>
+  <div id="xhair"></div>
+  <div id="hitmark"></div>
+  <div id="minimapWrap"><canvas id="minimap" width="200" height="200"></canvas></div>
+  <div id="bars"><div class="bar"><div id="hpBar" style="width:100%"></div></div><div class="bar"><div id="arBar" style="width:0"></div></div></div>
+  <div id="topRight">
+    <div id="clock"></div>
+    <div id="cash">$0</div>
+    <div id="weapon"><span id="wName"></span><span id="wIcon"></span></div>
+    <div id="wAmmo"></div>
+    <div id="stars"></div>
+  </div>
+  <div id="speedo"></div>
+  <div id="locWrap"><div id="loc"></div><div id="street"></div></div>
+  <div id="toast"></div>
+  <div id="bigMsg"></div>
+  <div id="prompt"></div>
+  <div id="deathScreen"><h1>FLATLINED</h1><p>Respawning at Receiving Hospital…</p></div>
+</div>
+
+<div class="tb" id="bFire">FIRE</div><div class="tb" id="bAim">AIM</div><div class="tb" id="bJump">JUMP</div>
+<div class="tb" id="bReload">RELOAD</div><div class="tb" id="bEnter">CAR</div><div class="tb" id="bUse">USE</div>
+<div class="tb" id="bWheel">GUNS</div><div class="tb" id="bInv">BAG</div><div class="tb" id="bSprint">RUN</div>
+<div class="tb" id="bMap">MAP</div><div class="tb" id="bBrake">BRAKE</div><button id="bPause">II</button>
+
+<div id="wheel"><div id="wheelName"></div></div>
+
+<div class="modal" id="inventory"><div class="panel" style="width:min(720px,94vw)">
+  <button class="close" id="invClose">✕</button><h2>INVENTORY</h2>
+  <h3>WEAPONS</h3><div class="grid" id="invWeapons"></div>
+  <h3>ITEMS</h3><div class="grid" id="invItems"></div>
+  <h3>STATS</h3><div id="invStats"></div>
+</div></div>
+<div class="modal" id="bigmap"><div class="panel"><div><button class="close" id="mapClose">✕</button><h2>MAP</h2></div><canvas id="bigmapCanvas"></canvas></div></div>
+<div class="modal" id="pause"><div class="panel">
+  <h2>PAUSED</h2>
+  <label>Look sensitivity <input type="range" id="sens" min="0.3" max="2.5" step="0.05"></label>
+  <label>Volume <input type="range" id="vol" min="0" max="1" step="0.05"></label>
+  <label>Gore <select id="gore"><option value="0.5">Low</option><option value="1">Normal</option><option value="1.5">Extreme</option><option value="2.5">Insane</option></select></label>
+  <label>Graphics <select id="quality"><option value="auto">Auto</option><option value="low">Low (phones)</option><option value="med">Medium</option><option value="high">High</option></select></label>
+  <button class="btn" id="resume" style="width:100%;padding:10px;margin-top:8px">RESUME</button>
+  <div class="keys">WASD move · Mouse look · LMB shoot · RMB aim · Shift sprint · Space jump / handbrake · F enter/steal/exit car · E use / buy · R reload · Q (hold) weapon wheel · 1-9 weapons · Tab inventory · H medkit · M map · G siren · Esc pause</div>
+</div></div>
+
+<div id="start">
+  <h1>MOTOR CITY</h1>
+  <div class="sub">AN OPEN-WORLD CRIME SANDBOX</div>
+  <button id="play" disabled>LOADING…</button>
+  <div id="loading">Building the city…</div>
+  <div id="startKeys">PC: WASD · mouse · LMB shoot · RMB aim · F steal car · Q weapon wheel · Tab inventory · E buy · M map<br>Phone: left thumb moves, right thumb looks. Play in landscape.</div>
+  <div class="warn">Contains extreme cartoon violence and gore.</div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="src/util.js"></script>
+<script src="src/map.js"></script>
+<script src="src/city.js"></script>
+<script src="src/gore.js"></script>
+<script src="src/characters.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/input.js"></script>
+<script src="src/weapons.js"></script>
+<script src="src/vehicles.js"></script>
+<script src="src/peds.js"></script>
+<script src="src/player.js"></script>
+<script src="src/hud.js"></script>
+<script src="src/game.js"></script>
+<script>
+(function () {
+  const isTouch = ('ontouchstart' in window) && (navigator.maxTouchPoints > 0) && !window.matchMedia('(pointer: fine)').matches;
+  if (isTouch || /[?&]touch/.test(location.search)) MC.input.setupTouch();
+  if (/[?&]fps/.test(location.search)) document.body.classList.add('showfps');
+  setTimeout(function () {
+    try {
+      MC.game.init();
+      const b = document.getElementById('play');
+      b.disabled = false; b.textContent = 'PLAY';
+      document.getElementById('loading').textContent = '';
+      b.onclick = function () {
+        document.getElementById('start').style.display = 'none';
+        MC.game.start();
+        if (!MC.input.touch) { const c = document.getElementById('game'); c.requestPointerLock && c.requestPointerLock(); }
+        else if (document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen().catch(function () {}); }
+        MC.hud.big('MOTOR CITY', 'Downtown Detroit · ' + MC.game.clockStr(), 2600);
+      };
+    } catch (e) {
+      document.getElementById('loading').textContent = 'Error: ' + e.message;
+      console.error(e);
+    }
+  }, 30);
+})();
+</script>
+</body>
+</html>
