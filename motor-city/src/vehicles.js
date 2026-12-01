@@ -4,91 +4,8 @@
   const U = MC.U, M = MC.map, Geo = U.Geo;
   const V = (MC.veh = { cars: [] });
 
-  const TYPES = {
-    sedan: { L: 4.6, W: 1.9, H: 1.45, maxV: 40, acc: 10, cols: [0xc81d25, 0x1d4ed8, 0xe8e8e8, 0x1a1a1a, 0x7a7f87, 0x0f7b5f, 0xe9c46a, 0x7b2cbf, 0xff7b00, 0x48cae4] },
-    suv: { L: 4.9, W: 2.0, H: 1.85, maxV: 35, acc: 8.5, cols: [0x111111, 0xeeeeee, 0x3a3a44, 0x5a2a1a, 0x1a2a4a] },
-    pickup: { L: 5.4, W: 2.05, H: 1.85, maxV: 36, acc: 9, cols: [0x9a2a1a, 0x2a4a7a, 0xd0d0c8, 0x3a4a2a, 0x222222] },
-    muscle: { L: 4.8, W: 1.95, H: 1.28, maxV: 52, acc: 15, cols: [0xd02020, 0xf0b000, 0x1a1a1a, 0x1a50c0, 0xff7a00] },
-    taxi: { L: 4.7, W: 1.9, H: 1.5, maxV: 40, acc: 10, cols: [0xf2c200] },
-    police: { L: 4.9, W: 1.95, H: 1.5, maxV: 50, acc: 13, cols: [0x14213d] },
-    bus: { L: 11, W: 2.55, H: 3.1, maxV: 24, acc: 4.5, cols: [0x2a7a3a] },
-  };
+  const TYPES = MC.CARS;
   V.TYPES = TYPES;
-  let carMat, lightMat;
-
-  function buildModel(type, color) {
-    const T = TYPES[type];
-    const g = new Geo(false), lg = new Geo(false);
-    const { L, W, H } = T;
-    const hw = W / 2, hl = L / 2;
-    const glass = 0x1c2630, dark = 0x1a1a1a, chrome = 0xb8b8b8;
-    const lower = type === 'police' ? 0xf2f2f2 : color;
-    if (type === 'bus') {
-      g.box(-hw, 0.45, -hl, hw, H, hl, color);
-      g.box(-hw - 0.01, 1.4, -hl + 0.5, hw + 0.01, 2.5, hl - 1.5, glass);
-      g.box(-hw + 0.1, 1.2, hl, hw - 0.1, 2.7, hl + 0.01, glass);
-      g.box(-hw - 0.01, 0.45, -hl, hw + 0.01, 0.9, hl, 0xe8e8e8);
-      g.box(hw - 0.02, 0.5, hl - 2.4, hw + 0.02, 2.6, hl - 1.4, 0x333333);
-    } else {
-      g.box(-hw, 0.32, -hl, hw, 0.95, hl, lower);
-      if (type === 'police') { g.box(-hw - 0.005, 0.5, -hl * 0.45, hw + 0.005, 0.95, hl * 0.35, color); }
-      if (type === 'taxi') { g.box(-hw - 0.005, 0.62, -hl, hw + 0.005, 0.72, hl, 0x111111); }
-      g.box(-hw - 0.02, 0.28, hl - 0.25, hw + 0.02, 0.55, hl + 0.06, dark);
-      g.box(-hw - 0.02, 0.28, -hl - 0.06, hw + 0.02, 0.55, -hl + 0.25, dark);
-      g.box(-hw * 0.55, 0.62, hl, hw * 0.55, 0.8, hl + 0.02, chrome);
-      if (type === 'pickup') {
-        g.box(-hw + 0.08, 0.95, -0.2, hw - 0.08, H, hl * 0.42, color);
-        g.box(-hw + 0.12, 1.02, hl * 0.42, hw - 0.12, H - 0.06, hl * 0.42 + 0.02, glass);
-        g.box(-hw + 0.08 - 0.01, 1.05, -0.05, hw - 0.08 + 0.01, H - 0.08, hl * 0.4, glass);
-        g.box(-hw, 0.95, -hl, -hw + 0.1, 1.35, -0.25, color); g.box(hw - 0.1, 0.95, -hl, hw, 1.35, -0.25, color);
-        g.box(-hw, 0.95, -hl, hw, 1.35, -hl + 0.1, color);
-        g.box(-hw + 0.1, 0.95, -hl + 0.1, hw - 0.1, 0.97, -0.25, 0x2a2a2a);
-      } else {
-        const c0 = type === 'muscle' ? -hl * 0.35 : -hl * 0.5, c1 = type === 'muscle' ? hl * 0.12 : hl * 0.25;
-        g.box(-hw + 0.1, 0.95, c0, hw - 0.1, H, c1, type === 'police' ? 0xf2f2f2 : color);
-        g.box(-hw + 0.09, 1.0, c0 + 0.15, hw - 0.09, H - 0.07, c1 - 0.15, glass);
-        g.box(-hw + 0.15, 1.0, c1, hw - 0.15, H - 0.06, c1 + 0.03, glass);
-        g.box(-hw + 0.15, 1.0, c0 - 0.03, hw - 0.15, H - 0.06, c0, glass);
-        if (type === 'suv') g.box(-hw + 0.05, H, c0 + 0.2, hw - 0.05, H + 0.06, c1 - 0.2, dark);
-        if (type === 'muscle') { g.box(-0.35, 0.95, hl * 0.3, 0.35, 1.08, hl * 0.85, dark); g.box(-hw + 0.1, 0.95, -hl, hw - 0.1, 1.15, -hl + 0.12, dark); }
-        if (type === 'taxi') { g.box(-0.35, H, -0.3, 0.35, H + 0.22, 0.2, 0xffffff); }
-      }
-    }
-    // wheels
-    const wr = type === 'bus' ? 0.5 : 0.38, wz = type === 'bus' ? hl * 0.7 : hl * 0.66;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const x = sx * (hw - 0.12), z = sz * wz;
-      g.box(x - 0.14, 0, z - wr, x + 0.14, wr * 2, z + wr, 0x151515);
-      g.box(x + sx * 0.141 - 0.01, wr * 0.55, z - wr * 0.45, x + sx * 0.141 + 0.01, wr * 1.45, z + wr * 0.45, chrome);
-    }
-    // lights
-    lg.box(-hw + 0.1, 0.62, hl + 0.01, -hw + 0.5, 0.82, hl + 0.06, 0xfff4d0);
-    lg.box(hw - 0.5, 0.62, hl + 0.01, hw - 0.1, 0.82, hl + 0.06, 0xfff4d0);
-    lg.box(-hw + 0.1, 0.65, -hl - 0.06, -hw + 0.45, 0.85, -hl - 0.01, 0xd01010);
-    lg.box(hw - 0.45, 0.65, -hl - 0.06, hw - 0.1, 0.85, -hl - 0.01, 0xd01010);
-    if (!carMat) { carMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x555555 }); lightMat = new THREE.MeshBasicMaterial({ vertexColors: true }); }
-    const group = new THREE.Group();
-    const body = new THREE.Mesh(g.geometry(), carMat);
-    body.castShadow = true;
-    group.add(body);
-    group.add(new THREE.Mesh(lg.geometry(), lightMat));
-    let bar = null;
-    if (type === 'police') {
-      const rG = new Geo(false), bG = new Geo(false);
-      rG.box(-0.6, H, -0.15, -0.05, H + 0.14, 0.15, 0xffffff);
-      bG.box(0.05, H, -0.15, 0.6, H + 0.14, 0.15, 0xffffff);
-      const rm = new THREE.Mesh(rG.geometry(), new THREE.MeshBasicMaterial({ color: 0x550000 }));
-      const bm = new THREE.Mesh(bG.geometry(), new THREE.MeshBasicMaterial({ color: 0x000055 }));
-      group.add(rm, bm);
-      bar = { r: rm, b: bm };
-    }
-    // shadow
-    if (!V.shadowGeo) { V.shadowGeo = new THREE.PlaneGeometry(1, 1); V.shadowGeo.rotateX(-Math.PI / 2); V.shadowMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.35, depthWrite: false }); }
-    const sh = new THREE.Mesh(V.shadowGeo, V.shadowMat);
-    sh.scale.set(W + 0.3, 1, L + 0.3); sh.position.y = 0.03;
-    group.add(sh);
-    return { group, body, bar };
-  }
 
   let carId = 0;
   class Car {
@@ -99,16 +16,17 @@
       this.T = TYPES[type];
       this.L = this.T.L; this.W = this.T.W;
       this.color = opts.color || U.pick(this.T.cols);
-      const m = buildModel(type, this.color);
-      this.group = m.group; this.bar = m.bar;
+      const m = MC.buildCar(type, this.color);
+      this.group = m.group; this.bar = m.bar; this.wheels = m.wheels; this.body = m.body;
+      this.isBike = !!this.T.bike; this.tune = 1;
       this.x = 0; this.z = 0; this.h = 0; this.y = 0;
       this.vx = 0; this.vz = 0; this.v = 0;
       this.mode = opts.mode || 'parked';
-      this.hp = type === 'bus' ? 260 : 140;
+      this.hp = this.T.hp; this.maxHp = this.T.hp;
       this.driver = null;
       this.lane = null; this.s = 0; this.next = null; this.turn = null;
       this.offset = 0; this.offT = 0; this.stuckT = 0; this.ghostT = 0; this.blockT = 0;
-      this.cruise = U.rand(10, 14) * (type === 'bus' ? 0.75 : 1);
+      this.cruise = U.rand(10, 14) * (type === 'bus' ? 0.75 : this.isBike ? 1.1 : 1);
       this.steerVis = 0; this.siren = type === 'police';
       this.burnT = 0; this.wrecked = false; this.smokeT = 0;
       MC.scene.add(this.group);
@@ -125,7 +43,7 @@
       if (this.lane) this.lane.cars.delete(this);
       if (this.next) this.next.cars.delete(this);
       MC.scene.remove(this.group);
-      this.group.traverse((o) => { if (o.geometry && o.geometry !== V.shadowGeo) o.geometry.dispose(); });
+      this.group.traverse((o) => { if (o.geometry && !MC.isSharedGeo(o.geometry)) o.geometry.dispose(); });
       const k = V.cars.indexOf(this);
       if (k >= 0) V.cars.splice(k, 1);
       this.removed = true;
@@ -174,7 +92,7 @@
       if (!this.turn) {
         if (ahead < 25) target = Math.min(target, M.turnType(L, this.next) === 'straight' ? this.cruise : 8);
         const stopAt = (d) => { target = Math.min(target, Math.max(0, (d - 0.8) * 1.1)); atLight = true; };
-        if (L.to.signal) {
+        if (L.to.signal && !this.flee) {
           const st = phase[L.axis];
           if (st === 'r' || (st === 'y' && ahead > this.v * 1.1 + 2)) { if (ahead > -0.5) stopAt(ahead); }
         }
@@ -258,15 +176,16 @@
       let vf = this.vx * fx + this.vz * fz, vl = this.vx * rx + this.vz * rz;
       const broken = this.hp <= 0;
       if (broken) throttle = 0;
-      if (throttle > 0) { if (vf < -0.5) vf += 26 * throttle * dt; else if (vf < T.maxV) vf += T.acc * throttle * dt * (1 - vf / (T.maxV * 1.15)); }
-      else if (throttle < 0) { if (vf > 0.5) vf += 26 * throttle * dt; else if (vf > -11) vf += T.acc * 0.7 * throttle * dt; }
+      const maxV = T.maxV * this.tune, acc = T.acc * this.tune;
+      if (throttle > 0) { if (vf < -0.5) vf += T.brake * throttle * dt; else if (vf < maxV) vf += acc * throttle * dt * (1 - vf / (maxV * 1.15)); }
+      else if (throttle < 0) { if (vf > 0.5) vf += T.brake * throttle * dt; else if (vf > -11) vf += acc * 0.6 * throttle * dt; }
       else vf -= Math.sign(vf) * Math.min(Math.abs(vf), 2.2 * dt);
       vf -= vf * 0.04 * dt;
       if (handbrake) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 9 * dt);
-      const grip = handbrake ? 1.2 : 7.5;
+      const grip = handbrake ? (this.isBike ? 3 : 1.2) : T.grip;
       vl *= Math.exp(-grip * dt);
       this.steerVis += (steer - this.steerVis) * Math.min(1, dt * 8);
-      const sa = this.steerVis * 0.62 * (1 - Math.min(0.65, Math.abs(vf) / 60));
+      const sa = this.steerVis * T.steer * (1 - Math.min(0.62, Math.abs(vf) / 75));
       let yaw = (vf / 2.8) * Math.tan(sa);
       if (handbrake) yaw *= 1.45;
       this.h += yaw * dt;
@@ -278,7 +197,7 @@
       this.x += this.vx * dt; this.z += this.vz * dt;
       this.collideStatic();
       this.sync();
-      this.group.rotation.z = U.clamp(-vl * 0.012, -0.08, 0.08);
+      this.group.rotation.z = this.isBike ? U.clamp(-this.steerVis * Math.min(1, Math.abs(vf) / 14) * 0.5, -0.55, 0.55) : U.clamp(-vl * 0.012, -0.08, 0.08);
     }
     collideStatic() {
       const fx = Math.sin(this.h), fz = Math.cos(this.h);
@@ -292,6 +211,7 @@
           if (vn < 0) {
             this.vx -= 1.25 * vn * res.nx; this.vz -= 1.25 * vn * res.nz;
             if (vn < -5) this.damage(-vn * 1.3, res.x - res.nx * r, res.z - res.nz * r);
+            if (this.isBike && vn < -8) this.crashBike(-vn);
             if (vn < -3) { MC.gore.burst(res.x - res.nx * r, this.y + 0.7, res.z - res.nz * r, res.nx, 0.6, res.nz, 10, 6, 1, 2); MC.audio && MC.audio.crash(this.x, this.z, -vn); }
           }
         }
@@ -305,7 +225,7 @@
     explode() {
       if (this.wrecked) return;
       this.wrecked = true; this.burning = false;
-      this.group.children[0].material = V.burntMat || (V.burntMat = new THREE.MeshLambertMaterial({ color: 0x1a1816 }));
+      this.body.material = V.burntMat || (V.burntMat = new THREE.MeshLambertMaterial({ color: 0x1a1816 }));
       MC.weapons.explosion(this.x, this.y + 1, this.z, 7, 160, this);
       this.vx += U.rand(-2, 2); this.vz += U.rand(-2, 2);
       if (this.driver && !this.driver.dead) { const d = this.driver; this.ejectDriver(); d.char.explodeAll(0, 0, 8); d.kill(0, 0, 0, null, true); }
@@ -328,7 +248,48 @@
       d.exitCar(this.x - rx * side * (this.W / 2 + 0.7) * -1 + fx * 0.6, this.z - rz * side * (this.W / 2 + 0.7) * -1 + fz * 0.6);
       return d;
     }
+    crashBike(imp) {
+      const fx = Math.sin(this.h), fz = Math.cos(this.h);
+      if (this.isPlayerCar && MC.player.inCar === this) {
+        const P = MC.player;
+        P.exitCar(true);
+        P.x = this.x + fx * 1.2; P.z = this.z + fz * 1.2;
+        P.kx = this.vx * 0.7; P.kz = this.vz * 0.7; P.vy = 4;
+        P.hurt(imp * 1.6);
+        MC.hud.toast('Thrown off the bike!', 1200);
+      } else if (this.driver) {
+        const d = this.driver; this.ejectDriver();
+        if (imp > 12) { d.kill(fx, fz, 4, 'torso', true); d.char.launch(this.vx * 0.7, 4, this.vz * 0.7); }
+      }
+      this.leaveRails(); this.mode = 'crashed';
+      this.vx *= 0.4; this.vz *= 0.4;
+    }
     updateCommon(dt, time) {
+      // wheels: spin + steer
+      const fwd = this.vx * Math.sin(this.h) + this.vz * Math.cos(this.h);
+      if (this.mode === 'ai') { const dh = U.angDiff(this.lastH === undefined ? this.h : this.lastH, this.h); this.steerVis = U.clamp(dh / Math.max(dt, 1e-3) * 0.8, -1, 1); }
+      this.lastH = this.h;
+      for (const w of this.wheels) {
+        w.m.rotation.x += (fwd / this.T.wr) * dt;
+        if (w.front) w.m.rotation.y = this.steerVis * this.T.steer * 0.8;
+      }
+      // motorcycle rider
+      if (this.isBike) {
+        const rider = this.isPlayerCar && MC.player.inCar === this ? MC.player.char : this.driver && this.driver.inCar === this ? this.driver.char : null;
+        if (rider && !rider.dead) {
+          const g = rider.group;
+          g.visible = true;
+          g.position.set(this.x - Math.sin(this.h) * 0.25, this.y + 0.42, this.z - Math.cos(this.h) * 0.25);
+          g.rotation.set(0, this.h, this.group.rotation.z, 'YXZ');
+          const p = rider.parts, G = g;
+          const set = (n, x, y, z, e) => { if (p[n].parent === G) { p[n].rotation.set(x, y, z); p[n].userData.lower.rotation.x = e; } };
+          const sport = this.T.bikeStyle === 'sport';
+          set('legL', -1.25, 0, -0.25, 1.35); set('legR', -1.25, 0, 0.25, 1.35);
+          set('armL', -1.25 - (sport ? 0.2 : 0), 0, -0.25, -0.35); set('armR', -1.25 - (sport ? 0.2 : 0), 0, 0.25, -0.35);
+          if (p.torso.parent === G) p.torso.rotation.set(sport ? 0.55 : 0.12, 0, 0);
+          if (p.head.parent === G) { p.head.position.set(0, sport ? 1.42 : 1.56, sport ? 0.32 : 0.08); p.head.rotation.set(sport ? -0.4 : 0, 0, 0); }
+        }
+      }
       if (this.bar) {
         const on = this.siren && (this.mode === 'chase' || this.mode === 'police-stop' || this.sirenOn);
         const f = Math.floor(time * 6) % 2;
@@ -405,9 +366,8 @@
   };
 
   // ---------------- traffic manager ----------------
-  const types = ['sedan', 'sedan', 'sedan', 'suv', 'suv', 'pickup', 'muscle', 'taxi', 'sedan', 'pickup', 'bus'];
   V.spawnAICar = function (L, s, type) {
-    const c = new Car(type || U.pick(types), { mode: 'ai' });
+    const c = new Car(type || MC.pickCarType(), { mode: 'ai' });
     c.setLane(L, s);
     c.v = c.cruise * 0.8;
     c.driver = MC.peds.spawnDriver(c);
@@ -423,7 +383,7 @@
     for (let k = V.cars.length - 1; k >= 0; k--) {
       const c = V.cars[k];
       const d = Math.hypot(c.x - px, c.z - pz);
-      if (c.isPlayerCar) continue;
+      if (c.isPlayerCar || c.owned || c.storyCar) continue;
       if (c.mode === 'ai') ai++;
       const far = c.mode === 'ai' ? 230 : c.parkedSpot ? 260 : 200;
       const stuckLong = c.mode === 'ai' && c.stuckT > 14 && d > 50;
@@ -451,7 +411,7 @@
     for (const p of MC.city.parking) {
       const d = Math.hypot(p.x - px, p.z - pz);
       if (d < 140 && d > 45 && !p.car && !p.used) {
-        const c = new Car(p.police ? 'police' : U.pick(['sedan', 'suv', 'pickup', 'muscle', 'sedan']), { mode: 'parked' });
+        const c = new Car(p.police ? 'police' : MC.pickCarType({ noBus: true }), { mode: 'parked' });
         c.place(p.x, p.z, p.h);
         c.parkedSpot = p; p.car = c;
       }

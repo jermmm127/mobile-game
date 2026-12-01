@@ -17,13 +17,14 @@
         Object.assign(copts, { female: false, shirt: U.chance(0.5) ? gc : 0x1a1a1a, pants: U.pick([0x1a1a1a, 0x2b3a55, 0x3d4a56]), jacket: U.chance(0.4) ? 0x1a1a1a : null, bandana: gc, hairStyle: U.pick(['fade', 'cap', 'braids', 'short']), capCol: gc });
       }
       if (this.role === 'guard') Object.assign(copts, { cop: true, shirt: 0x2a2a30, pants: 0x1a1a1a });
+      if (this.role === 'addict') Object.assign(copts, { shirt: U.pick([0x6b6b5a, 0x5a4a3a, 0x4a4a52, 0x7a6a5a]), pants: U.pick([0x3a3a32, 0x4a3a2a]), jacket: U.chance(0.6) ? U.pick([0x3a3a2a, 0x2a2a2a, 0x5a4030]) : null, shoes: 0x2a2a2a, hairStyle: U.pick(['short', 'bald', 'long', 'cap']), capCol: 0x3a3a3a });
       if (this.role === 'teller' || this.role === 'receptionist') Object.assign(copts, { shirt: 0xf2f2f2, jacket: 0x1d3557 });
       if (this.role === 'nurse') Object.assign(copts, { shirt: 0x6ab0c8, pants: 0x6ab0c8 });
       if (o.charOpts) Object.assign(copts, o.charOpts);
       this.char = new MC.Char(copts);
       this.x = o.x || 0; this.z = o.z || 0; this.h = o.h || 0; this.y = M.groundH(this.x, this.z);
       this.speed = 0;
-      this.walkSpeed = U.rand(1.15, 1.65);
+      this.walkSpeed = this.role === 'addict' ? U.rand(0.6, 0.9) : U.rand(1.15, 1.65);
       this.state = o.state || 'walk';
       this.home = o.home || null;
       this.cop = cop;
@@ -73,30 +74,36 @@
       this.state = 'flee'; this.threatX = tx; this.threatZ = tz; this.stateT = t || U.rand(8, 14);
       if (Math.random() < 0.3) MC.audio && MC.audio.scream(this.x, this.z);
     }
-    hurt(dmg, part, dx, dz, weapon, attacker) {
+    hurt(dmg, part, dx, dz, weapon, attacker, point) {
       if (this.removed) return;
       const c = this.char;
       if (this.inCar) return;
-      const mult = part === 'head' ? 4 : part === 'torso' ? 1 : 0.7;
-      const d = dmg * mult;
-      c.hp -= d;
-      // dismemberment
       const W = weapon || {};
+      const mult = part === 'head' ? 4 : part === 'torso' ? 1 : 0.7;
+      c.hp -= dmg * mult;
+      // force-based dismemberment: light hits only wound; heavy close hits sever or burst the part
+      const force = dmg * (W.dismember || 1);
+      if (point) c.wound(part, point, force);
+      let blowTorso = false;
       if (part && part !== 'torso' && c.hasPart(part)) {
-        c.partHP[part] -= dmg * (W.dismember || 1);
-        if (c.partHP[part] <= 0) {
-          const explodeIt = part === 'head' ? (W.headPop || dmg >= 60) : dmg >= 70 && Math.random() < 0.5;
-          c.detach(part, dx * U.rand(3, 7), U.rand(2, 5), dz * U.rand(3, 7), explodeIt);
-          if (part === 'head') c.hp = -1;
-          if (part === 'legL' || part === 'legR') c.hp -= 40;
+        const head = part === 'head';
+        if (!W.melee && force >= (head ? 150 : 170)) c.detach(part, dx * U.rand(4, 8), U.rand(2, 5), dz * U.rand(4, 8), true);
+        else if (force >= (head ? 95 : 100)) c.detach(part, dx * U.rand(3, 6), U.rand(2, 4), dz * U.rand(3, 6), false);
+        else c.partHP[part] -= dmg;
+        if (head && !c.hasPart('head')) c.hp = -1;
+        if ((part === 'legL' || part === 'legR') && !c.hasPart(part)) c.hp -= 40;
+      } else if (part === 'torso') {
+        if ((W.pellets && force >= 300) || force >= 600) blowTorso = true;
+        else if (force >= 170) {
+          const tp = new THREE.Vector3(); c.parts.torso.getWorldPosition(tp);
+          MC.gore.chunks(tp.x, tp.y + 0.35, tp.z, 7, 5, dx, dz);
+          if (Math.random() < 0.45) c.detach(U.pick(['armL', 'armR', 'legL', 'legR']), dx * 6, 3, dz * 6, false);
         }
-      } else if (part === 'torso' && W.gib && dmg * (W.dismember || 1) > 50 && Math.random() < 0.35) {
-        const lim = U.pick(['armL', 'armR', 'legL', 'legR']);
-        c.detach(lim, dx * 6, 3, dz * 6, false);
       }
+      if (blowTorso) { if (!c.dead) this.kill(dx, dz, 6, part, false, attacker); c.explodeAll(dx, dz, force / 25); return; }
       if (c.hp <= 0 && !c.dead) this.kill(dx, dz, W.knock || 2, part, false, attacker);
       else if (!c.dead) {
-        if (attacker === MC.player) { this.angry = true; if (this.gang) MC.rob.onGangHurt(this.gang); }
+        if (attacker === MC.player) { this.angry = true; if (this.gang) MC.rob.onGangHurt(this.gang); if (this.cop) { MC.game.lethal = true; MC.game.crime(1.5, this.x, this.z, true); } }
         if (this.armed || (this.brave && !this.cop && attacker === MC.player && U.chance(0.4))) this.state = 'fight';
         else this.panic(attacker ? attacker.x : this.x, attacker ? attacker.z : this.z);
       }
@@ -205,10 +212,21 @@
           break;
         }
         case 'fight': {
-          if (!this.shouted) { this.shouted = true; if (this.cop || this.role === 'guard') MC.dialog.say(this, MC.dialog.line(this.role === 'guard' ? 'guard' : 'cop'), 2.5); }
+          if (!this.shouted) { this.shouted = true; this.fireT = Math.max(this.fireT, this.cop ? 1.6 : 0.8); if (this.cop || this.role === 'guard') MC.dialog.say(this, MC.dialog.line(this.role === 'guard' ? 'guard' : 'cop'), 2.5); }
           const tx = pl.inCar ? pl.inCar.x : pl.x, tz = pl.inCar ? pl.inCar.z : pl.z;
           const d = Math.hypot(tx - this.x, tz - this.z);
           if (pl.dead) { this.state = this.home ? 'idle' : 'walk'; break; }
+          if (this.cop && this.role === 'cop' && !MC.game.lethal) {
+            // try to detain: walk up with weapon drawn, don't shoot
+            const lc = this.los(tx, tz, d);
+            const gx = lc || d < 25 ? tx : MC.game.knownX, gz = lc || d < 25 ? tz : MC.game.knownZ;
+            if (Math.hypot(gx - this.x, gz - this.z) > 1.6) this.moveToward(gx, gz, d > 12 ? 5.2 : 3.2, dt);
+            else this.h += U.angDiff(this.h, Math.atan2(tx - this.x, tz - this.z)) * Math.min(1, dt * 6);
+            aim = 1;
+            this.warnT2 = (this.warnT2 || 0) - dt;
+            if (this.warnT2 <= 0 && d < 20) { this.warnT2 = U.rand(4, 7); MC.dialog.say(this, U.pick(['Police! Get on the ground!', 'Freeze! Hands where I can see them!', 'Stop right there!', 'Don\'t make this worse!']), 2.5); }
+            break;
+          }
           if (this.armed) {
             const los = this.los(tx, tz, d);
             if (d > 14 || !los) this.moveToward(tx, tz, this.cop ? 4.6 : 4.2, dt);
@@ -216,7 +234,7 @@
             aim = this.armed === 'pistol' ? 1 : 2;
             this.fireT -= dt;
             if (this.fireT <= 0 && los && d < 40) {
-              this.fireT = this.armed === 'smg' ? U.rand(0.12, 0.2) : U.rand(0.55, 1.1);
+              this.fireT = this.armed === 'smg' ? U.rand(0.14, 0.24) : this.cop ? U.rand(0.95, 1.8) : U.rand(0.6, 1.2);
               if (this.armed === 'smg' && Math.random() < 0.15) this.fireT = 1.2;
               this.shoot(tx, tz, d);
             }
@@ -263,6 +281,7 @@
       void hit;
       this.sync();
       c.animate(dt, this.speed, aim, 0);
+      if (this.role === 'addict' && c.parts.torso.parent === c.group) { c.parts.torso.rotation.x += 0.35; if (c.parts.head.parent === c.group) { c.parts.head.position.z = 0.16; c.parts.head.position.y -= 0.05; } }
     }
     los(tx, tz, d) {
       const dx = (tx - this.x) / d, dz = (tz - this.z) / d;
@@ -273,7 +292,7 @@
       const pl = MC.player;
       const W = MC.weapons.DEFS[this.armed] || MC.weapons.DEFS.pistol;
       const mx = this.x + Math.sin(this.h) * 0.6, mz = this.z + Math.cos(this.h) * 0.6, my = this.y + 1.45;
-      let acc = U.clamp(0.85 - d / 50, 0.12, 0.75);
+      let acc = U.clamp(0.7 - d / 45, 0.08, 0.55) * (this.cop ? 0.72 : 1);
       if (pl.speed > 3) acc *= 0.7;
       if (pl.inCar) acc *= 0.75;
       const hit = Math.random() < acc;
@@ -283,8 +302,9 @@
       MC.weapons.flash(mx, my, mz);
       MC.audio && MC.audio.gun(W.sound || 'pistol', this.x, this.z);
       if (hit) {
-        const dmg = W.npcDamage || 10;
-        if (pl.inCar) { pl.inCar.damage(dmg * 0.8); if (Math.random() < 0.3) pl.hurt(dmg * 0.6, this); }
+        const dmg = (W.npcDamage || 10) * (this.cop ? 0.6 : 0.85);
+        if (pl.inCar && pl.inCar.isBike) pl.hurt(dmg, this);
+        else if (pl.inCar) { pl.inCar.damage(dmg * 0.8); if (Math.random() < 0.3) pl.hurt(dmg * 0.6, this); }
         else pl.hurt(dmg, this);
       }
     }
@@ -332,9 +352,11 @@
       const blk = M.blockAt(n.x, n.z);
       const dist = blk ? M.district(blk.i, blk.j) : '';
       const gangy = dist === 'eastside' || dist === 'westside';
-      const role = gangy && U.chance(0.12) ? 'gang' : 'walker';
+      const druggy = gangy || dist === 'rivertown' || dist === 'corktown' || dist === 'mexicantown';
+      const role = gangy && U.chance(0.1) ? 'gang' : druggy && U.chance(0.16) ? 'addict' : 'walker';
       const p = new Ped({ role, x: n.x + U.rand(-1, 1), z: n.z + U.rand(-1, 1) });
       p.target = id; p.pickNext();
+      if (role === 'addict' && U.chance(0.06)) p.undercover = true;
       walkers++;
     }
     // shopkeepers / residents

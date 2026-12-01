@@ -18,8 +18,14 @@
     $('vol').oninput = (e) => { MC.audio.setVolume(+e.target.value); MC.game.settings.vol = +e.target.value; save(); };
     $('gore').onchange = (e) => { MC.gore.level = +e.target.value; MC.game.settings.gore = +e.target.value; save(); };
     $('quality').onchange = (e) => { MC.game.settings.quality = e.target.value; save(); MC.game.applyQuality(); };
+    $('bright').oninput = (e) => { MC.game.settings.bright = +e.target.value; save(); };
+    $('assist').onchange = (e) => { MC.game.settings.assist = +e.target.value; save(); };
+    document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
+      document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+      document.querySelectorAll('.tabPage').forEach((p) => p.classList.toggle('on', p.id === b.dataset.tab));
+    }));
     const s = MC.game.settings;
-    $('sens').value = s.sens; $('vol').value = s.vol; $('gore').value = s.gore; $('quality').value = s.quality;
+    $('sens').value = s.sens; $('vol').value = s.vol; $('gore').value = s.gore; $('quality').value = s.quality; $('bright').value = s.bright || 1; $('assist').value = s.assist === 0 ? 0 : 1;
     $('bPause').addEventListener('click', () => H.pause(true));
   };
   function save() { try { localStorage.setItem('motorcity.settings', JSON.stringify(MC.game.settings)); } catch (e) { /* ignore */ } }
@@ -50,22 +56,6 @@
     }
     x.fillStyle = 'rgba(0,0,0,0.25)';
     for (const r of MC.city.interiors) if (!r.outdoor) x.fillRect(tx(r.x0), tx(r.z0), (r.x1 - r.x0) * SCALE, (r.z1 - r.z0) * SCALE);
-    const icon = (ix, iz, ch, col) => {
-      x.fillStyle = col; x.beginPath(); x.arc(tx(ix), tx(iz), 7, 0, 7); x.fill();
-      x.fillStyle = '#fff'; x.font = 'bold 9px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ch, tx(ix), tx(iz) + 0.5);
-    };
-    for (const s of MC.city.robSites) {
-      const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
-      if (s.kind === 'bank') icon(cx, cz, 'B', '#d4a017');
-      else if (s.kind === 'gas') icon(cx, cz, '⛽', '#e85d04');
-      else if (s.kind === 'pawn') icon(cx, cz, 'P', '#6a4c93');
-    }
-    for (const it of MC.city.interactions) {
-      if (it.kind === 'ammo') icon(it.x, it.z, 'G', '#c0392b');
-      if (it.kind === 'heal') icon(it.x, it.z, 'H', '#2980b9');
-      if (it.kind === 'gamble') icon(it.x, it.z, '$', '#8e44ad');
-    }
-    for (const s of MC.city.shops) if (s.role === 'deskcop') icon(s.x, s.z, '★', '#1a3a8a');
     H.baseOff = o;
   }
 
@@ -93,6 +83,27 @@
     $('deathScreen').classList.toggle('on', on);
   };
   H.modalOpen = () => invOpen || mapOpen || paused;
+  // weapon silhouettes (74x30 box)
+  H.WSVG = {
+    fists: 'M30 8h14l4 3v10l-4 4H32l-4-3v-6l-3-2v-4z M34 8v6 M39 8v6 M44 9v6',
+    machete: 'M4 16h14l2-2h2v6h-2l-2-2H4z M24 14h40c6 0 8 2 8 4-2 2-6 3-10 3H24z',
+    pistol: 'M14 9h40v7H34l-2 3h-6l-3 8h-8l3-11h-4z M54 11h4v3h-4z',
+    smg: 'M10 10h44v8H40l-2 2 2 9h-6l-2-9H24l-2 6h-6l2-8H10z M54 12h8v3h-8z M2 13h8v4H2z',
+    shotgun: 'M2 16l14-5h52v4H34v3H22l-6 4-12 3z M38 18h20v3H38z',
+    rifle: 'M2 17l16-6h12l2-2h30v3h8v3h-8v2H40l-2 3 3 8h-6l-3-8h-4l-2 6h-5l2-7H18z',
+    sniper: 'M2 17l18-5h44v3h8v2H40l-2 4h-5l-1-3H22z M28 6h20v5H28z M34 11h3v2h-3z',
+    grenade: 'M30 10a9 10 0 1 0 14 0z M33 6h8v4h-8z M41 6l7-3',
+    rpg: 'M2 12h58l10-4v14l-10-4H2z M20 18h4v8h-4z M34 18h4v6h-4z',
+  };
+  let cardT = 0;
+  H.carCard = function (c) {
+    const T = c.T, st = MC.carStats(T);
+    const el = $('carCard');
+    el.innerHTML = `<div class="ccName">${T.name}</div><div class="ccCls">${T.cls}${c.owned ? ' · <b style="color:#7CFC00">YOURS</b>' : c.stolen ? ' · <b style="color:#ff5c5c">STOLEN</b>' : ''} · $${T.value.toLocaleString()}</div>` +
+      Object.keys(st).map((k) => `<div class="ccRow"><span>${k}</span><i><u style="width:${Math.round(Math.min(1, st[k]) * 100)}%"></u></i></div>`).join('');
+    el.classList.add('on');
+    clearTimeout(cardT); cardT = setTimeout(() => el.classList.remove('on'), 4500);
+  };
   let progShown = false;
   H.progress = function (f, label) {
     const el = $('robBar');
@@ -204,49 +215,151 @@
   };
 
   // ------------------------------------------------------------------ map
+  // ------------------------------------------------------------------ zoomable map + legend
+  const view = { z: 1, cx: M.W / 2, cz: M.RIVER_Z / 2 };
+  let mapBound = false;
   H.toggleMap = function (on) {
     mapOpen = on === undefined ? !mapOpen : on;
     $('bigmap').classList.toggle('on', mapOpen);
-    if (mapOpen) { drawBigMap(); document.exitPointerLock && document.exitPointerLock(); }
-  };
-  function drawBigMap() {
-    const c = $('bigmapCanvas');
-    const r = c.getBoundingClientRect();
-    c.width = r.width * (window.devicePixelRatio > 1 ? 1.5 : 1); c.height = r.height * (window.devicePixelRatio > 1 ? 1.5 : 1);
-    const x = c.getContext('2d');
-    const s = Math.min(c.width / base.width, c.height / base.height);
-    const ox = (c.width - base.width * s) / 2, oy = (c.height - base.height * s) / 2;
-    x.fillStyle = '#111'; x.fillRect(0, 0, c.width, c.height);
-    x.drawImage(base, ox, oy, base.width * s, base.height * s);
-    const T = (v) => (v + H.baseOff) * SCALE * s;
-    // district labels
-    const done = {};
-    x.font = `bold ${Math.max(9, 9 * s * 2)}px Arial`; x.textAlign = 'center';
-    for (let j = 0; j < M.NZ; j++) for (let i = 0; i < M.NX; i++) {
-      const d = M.district(i, j);
-      if (done[d]) continue;
-      // find centroid
-      let sx = 0, sz = 0, n = 0;
-      for (let jj = 0; jj < M.NZ; jj++) for (let ii = 0; ii < M.NX; ii++) if (M.district(ii, jj) === d) { sx += ii; sz += jj; n++; }
-      done[d] = 1;
-      const cx = ((sx / n) + 0.5) * M.P, cz = ((sz / n) + 0.5) * M.P;
-      x.fillStyle = 'rgba(0,0,0,0.6)'; x.fillText(M.DISTRICTS[d].name.toUpperCase(), ox + T(cx) + 1, oy + T(cz) + 1);
-      x.fillStyle = '#fff'; x.fillText(M.DISTRICTS[d].name.toUpperCase(), ox + T(cx), oy + T(cz));
+    if (mapOpen) {
+      const p = MC.player; view.cx = p.x; view.cz = p.z; view.z = Math.max(view.z, 2);
+      bindMap(); buildLegend(); sizeMap(); drawBigMap();
+      document.exitPointerLock && document.exitPointerLock();
     }
-    let ly = 18;
-    x.textAlign = 'left';
-    for (const k in M.GANGS) { x.fillStyle = M.GANGS[k].css; x.fillRect(10, ly - 9, 12, 12); x.fillStyle = '#fff'; x.fillText(M.GANGS[k].name + ' turf', 28, ly + 1); ly += 18; }
-    x.textAlign = 'center';
-    x.fillStyle = '#9fd3ff'; x.fillText('DETROIT RIVER', ox + T(M.W / 2), oy + T(M.RIVER_Z + 50));
-    x.font = `${Math.max(9, 10 * s * 2)}px Arial`; x.fillStyle = '#ddd';
-    x.save(); x.translate(ox + T(M.X(7)) - 3, oy + T(M.H * 0.3)); x.rotate(-Math.PI / 2); x.fillText('WOODWARD AVE', 0, 0); x.restore();
-    x.fillText('8 MILE RD', ox + T(M.W * 0.3), oy + T(0) - 4);
-    x.fillText('JEFFERSON AVE', ox + T(M.W * 0.3), oy + T(M.H) - 4);
-    const p = MC.player;
-    x.save(); x.translate(ox + T(p.x), oy + T(p.z)); x.rotate(-p.camYaw + Math.PI);
-    x.fillStyle = '#ffd400'; x.strokeStyle = '#000'; x.lineWidth = 2;
-    x.beginPath(); x.moveTo(0, -10); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fill(); x.stroke();
+  };
+  function sizeMap() {
+    const c = $('bigmapCanvas'), r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.width = Math.max(10, r.width * dpr); c.height = Math.max(10, r.height * dpr);
+  }
+  function metrics() {
+    const c = $('bigmapCanvas');
+    const s0 = Math.min(c.width / (M.W + 120), c.height / (M.RIVER_Z + 80));
+    const s = s0 * view.z;
+    return { c, s, cw: c.width, ch: c.height, dpr: c.width / Math.max(1, c.clientWidth) };
+  }
+  const w2s = (m, x, z) => [(x - view.cx) * m.s + m.cw / 2, (z - view.cz) * m.s + m.ch / 2];
+  function clampView() { view.cx = U.clamp(view.cx, -60, M.W + 60); view.cz = U.clamp(view.cz, -60, M.RIVER_Z + 40); }
+  function zoomAt(px, py, f) {
+    const m = metrics();
+    const wx = view.cx + (px - m.cw / 2) / m.s, wz = view.cz + (py - m.ch / 2) / m.s;
+    view.z = U.clamp(view.z * f, 1, 12);
+    const m2 = metrics();
+    view.cx = wx - (px - m2.cw / 2) / m2.s; view.cz = wz - (py - m2.ch / 2) / m2.s;
+    clampView(); drawBigMap();
+  }
+  function pan(dx, dy) { const m = metrics(); view.cx -= (dx * m.dpr) / m.s; view.cz -= (dy * m.dpr) / m.s; clampView(); drawBigMap(); }
+  function bindMap() {
+    if (mapBound) return; mapBound = true;
+    const c = $('bigmapCanvas');
+    let drag = null, moved = 0, pinch = null;
+    const local = (cx, cy) => { const r = c.getBoundingClientRect(), m = metrics(); return [(cx - r.left) * m.dpr, (cy - r.top) * m.dpr]; };
+    const tap = (cx, cy) => {
+      const [px, py] = local(cx, cy), m = metrics();
+      const wx = view.cx + (px - m.cw / 2) / m.s, wz = view.cz + (py - m.ch / 2) / m.s;
+      const G = MC.game;
+      if (G.waypoint && Math.hypot(G.waypoint.x - wx, G.waypoint.z - wz) * m.s < 24 * m.dpr) G.waypoint = null;
+      else G.waypoint = { x: wx, z: wz };
+      drawBigMap();
+    };
+    c.addEventListener('wheel', (e) => { e.preventDefault(); const [px, py] = local(e.clientX, e.clientY); zoomAt(px, py, e.deltaY < 0 ? 1.25 : 0.8); }, { passive: false });
+    c.addEventListener('mousedown', (e) => { drag = { x: e.clientX, y: e.clientY }; moved = 0; });
+    window.addEventListener('mousemove', (e) => { if (!drag || !mapOpen) return; moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y); pan(e.clientX - drag.x, e.clientY - drag.y); drag = { x: e.clientX, y: e.clientY }; });
+    window.addEventListener('mouseup', (e) => { if (drag && moved < 6 && mapOpen && e.target === c) tap(e.clientX, e.clientY); drag = null; });
+    c.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1) { drag = { x: e.touches[0].clientX, y: e.touches[0].clientY }; moved = 0; pinch = null; }
+      else if (e.touches.length === 2) { const [a, b2] = e.touches; pinch = Math.hypot(a.clientX - b2.clientX, a.clientY - b2.clientY); drag = null; }
+    }, { passive: false });
+    c.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1 && drag) { const t = e.touches[0]; moved += Math.abs(t.clientX - drag.x) + Math.abs(t.clientY - drag.y); pan(t.clientX - drag.x, t.clientY - drag.y); drag = { x: t.clientX, y: t.clientY }; }
+      else if (e.touches.length === 2 && pinch) {
+        const [a, b2] = e.touches, d = Math.hypot(a.clientX - b2.clientX, a.clientY - b2.clientY);
+        const [px, py] = local((a.clientX + b2.clientX) / 2, (a.clientY + b2.clientY) / 2);
+        zoomAt(px, py, d / pinch); pinch = d;
+      }
+    }, { passive: false });
+    c.addEventListener('touchend', (e) => { if (drag && moved < 8 && e.changedTouches[0]) tap(e.changedTouches[0].clientX, e.changedTouches[0].clientY); if (e.touches.length === 0) { drag = null; pinch = null; } });
+    $('mapZoomIn').onclick = () => { const m = metrics(); zoomAt(m.cw / 2, m.ch / 2, 1.5); };
+    $('mapZoomOut').onclick = () => { const m = metrics(); zoomAt(m.cw / 2, m.ch / 2, 0.66); };
+    $('mapCenter').onclick = () => { view.cx = MC.player.x; view.cz = MC.player.z; drawBigMap(); };
+    $('mapLegendBtn').onclick = () => $('mapLegend').classList.toggle('open');
+    window.addEventListener('resize', () => { if (mapOpen) { sizeMap(); drawBigMap(); } });
+  }
+  function buildLegend() {
+    const el = $('mapLegend');
+    if (el.dataset.built) return;
+    el.dataset.built = 1;
+    let h = '<div class="lgTitle">MAP KEY</div>';
+    h += `<div class="lg"><b class="arrow">▲</b>You</div><div class="lg"><b style="background:#ff3355">📍</b>Your waypoint (tap the map)</div>`;
+    for (const k in MC.svc.ICONS) { const i = MC.svc.ICONS[k]; h += `<div class="lg"><b style="background:${i.color}">${i.icon}</b>${i.label}</div>`; }
+    h += `<div class="lg"><b style="background:#39f">●</b>Police (when wanted)</div><div class="lg"><b style="background:#f80">●</b>Hostile gang member</div><div class="lg"><b style="background:#3f3">●</b>Cash pickup</div>`;
+    for (const k in M.GANGS) h += `<div class="lg"><b style="background:${M.GANGS[k].css};opacity:.75"></b>${M.GANGS[k].name} territory</div>`;
+    h += '<div class="lgHint">Scroll / pinch to zoom · drag to pan · tap to set a waypoint</div>';
+    el.innerHTML = h;
+  }
+  function iconAt(x, px, py, ic, r, label) {
+    x.fillStyle = 'rgba(0,0,0,0.45)'; x.beginPath(); x.arc(px + 1, py + 2, r + 1.5, 0, 7); x.fill();
+    x.fillStyle = ic.color; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+    x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = Math.max(1, r * 0.14); x.stroke();
+    x.fillStyle = '#fff'; x.font = `${Math.round(r * 1.15)}px "Segoe UI Emoji", "Apple Color Emoji", Arial`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(ic.icon, px, py + r * 0.06);
+    if (label) {
+      x.font = `bold ${Math.round(r * 0.95)}px Rajdhani, Arial`; x.textBaseline = 'top';
+      x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,0.85)'; x.strokeText(label, px, py + r + 3); x.fillText(label, px, py + r + 3);
+    }
+  }
+  H.iconAt = iconAt;
+  function drawBigMap() {
+    const m = metrics(), x = m.c.getContext('2d');
+    x.fillStyle = '#0d1418'; x.fillRect(0, 0, m.cw, m.ch);
+    x.imageSmoothingEnabled = view.z < 4;
+    const [bx, by] = w2s(m, -H.baseOff, -H.baseOff);
+    x.drawImage(base, bx, by, (base.width / SCALE) * m.s, (base.height / SCALE) * m.s);
+    const d = m.dpr;
+    // district labels
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    if (view.z < 4) {
+      const done = {};
+      x.font = `900 ${Math.round(13 * d * Math.min(1.6, 0.7 + view.z * 0.3))}px Rajdhani, Arial`;
+      for (let j = 0; j < M.NZ; j++) for (let i = 0; i < M.NX; i++) {
+        const dd = M.district(i, j);
+        if (done[dd]) continue; done[dd] = 1;
+        let sx = 0, sz = 0, n = 0;
+        for (let jj = 0; jj < M.NZ; jj++) for (let ii = 0; ii < M.NX; ii++) if (M.district(ii, jj) === dd) { sx += ii; sz += jj; n++; }
+        const [px, py] = w2s(m, (sx / n + 0.5) * M.P, (sz / n + 0.5) * M.P);
+        x.lineWidth = 4 * d; x.strokeStyle = 'rgba(0,0,0,0.7)'; x.strokeText(M.DISTRICTS[dd].name.toUpperCase(), px, py);
+        x.fillStyle = '#fff'; x.fillText(M.DISTRICTS[dd].name.toUpperCase(), px, py);
+      }
+    }
+    // street names when zoomed in
+    if (view.z >= 2.5) {
+      x.font = `bold ${Math.round(10 * d)}px Rajdhani, Arial`; x.fillStyle = '#e8e8e8';
+      for (let i = 0; i <= M.NX; i++) for (let j = 0; j < M.NZ; j += 3) { const [px, py] = w2s(m, M.X(i), M.Z(j) + M.P / 2); if (px < -50 || px > m.cw + 50 || py < -50 || py > m.ch + 50) continue; x.save(); x.translate(px, py); x.rotate(-Math.PI / 2); x.fillText(M.vNames[i], 0, 0); x.restore(); }
+      for (let j = 0; j <= M.NZ; j++) for (let i = 0; i < M.NX; i += 3) { const [px, py] = w2s(m, M.X(i) + M.P / 2, M.Z(j)); if (px < -50 || px > m.cw + 50 || py < -50 || py > m.ch + 50) continue; x.fillText(M.hNames[j], px, py); }
+    }
+    const [rx, ry] = w2s(m, M.W / 2, M.RIVER_Z + 50);
+    x.font = `900 ${Math.round(14 * d)}px Rajdhani, Arial`; x.fillStyle = '#9fd3ff'; x.fillText('DETROIT RIVER', rx, ry);
+    // icons
+    const r = (view.z >= 3 ? 11 : view.z >= 1.8 ? 9 : 7) * d;
+    for (const p of MC.svc.pois) {
+      if (!p.major && view.z < 3.5) continue;
+      const [px, py] = w2s(m, p.x, p.z);
+      if (px < -20 || px > m.cw + 20 || py < -20 || py > m.ch + 20) continue;
+      iconAt(x, px, py, p, r, view.z >= (p.major ? 3.5 : 7) ? p.name : null);
+    }
+    for (const c of MC.veh.cars) if (c.owned) { const [px, py] = w2s(m, c.x, c.z); iconAt(x, px, py, MC.svc.ICONS.owned, r, view.z >= 4 ? c.T.name : null); }
+    const G = MC.game;
+    if (G.waypoint) { const [px, py] = w2s(m, G.waypoint.x, G.waypoint.z); iconAt(x, px, py, { icon: '📍', color: '#ff3355' }, r * 1.2, 'Waypoint'); }
+    if (MC.story && MC.story.marker) { const mk = MC.story.marker; const [px, py] = w2s(m, mk.x, mk.z); iconAt(x, px, py, { icon: '★', color: '#ffcc33' }, r * 1.3, mk.label || 'Mission'); }
+    // player
+    const p = MC.player, [px, py] = w2s(m, p.x, p.z);
+    x.save(); x.translate(px, py); x.rotate(-p.camYaw + Math.PI);
+    const a = 11 * d;
+    x.fillStyle = '#ffd400'; x.strokeStyle = '#000'; x.lineWidth = 2 * d;
+    x.beginPath(); x.moveTo(0, -a); x.lineTo(a * 0.7, a * 0.8); x.lineTo(0, a * 0.4); x.lineTo(-a * 0.7, a * 0.8); x.closePath(); x.fill(); x.stroke();
     x.restore();
+    $('mapZoomLbl').textContent = view.z.toFixed(1) + '×';
   }
 
   H.pause = function (on) {
@@ -265,6 +378,19 @@
     $('cash').textContent = '$' + p.cash.toLocaleString();
     const d = MC.weapons.DEFS[p.weapon], inv = p.inventory[p.weapon];
     $('wIcon').textContent = d.icon;
+    if (H._lastW !== p.weapon) { H._lastW = p.weapon; $('wPath').setAttribute('d', H.WSVG[p.weapon] || ''); }
+    const C2 = 2 * Math.PI * 46;
+    const hpF = Math.max(0, p.hp) / 100, arF = Math.max(0, p.armor) / 100;
+    $('hpArc').setAttribute('stroke-dasharray', `${C2 * 0.5 * hpF} ${C2}`);
+    $('arArc').setAttribute('stroke-dasharray', `0 ${C2 * 0.5} ${C2 * 0.5 * arF} ${C2}`);
+    $('hpArc').classList.toggle('low', p.hp < 30);
+    const fr = $('fireRing');
+    if (fr) {
+      const frac = d.melee ? 1 : p.reloadT > 0 ? 1 - p.reloadT / 2 : inv.mag / (d.mag || 1);
+      fr.setAttribute('stroke-dasharray', `${C2 * Math.max(0, Math.min(1, frac))} ${C2}`);
+      fr.classList.toggle('reload', p.reloadT > 0);
+      $('fireLbl').textContent = d.melee ? 'HIT' : p.reloadT > 0 ? 'RELOAD' : inv.mag + '';
+    }
     $('wName').textContent = d.name;
     $('wAmmo').textContent = d.melee ? '' : p.reloadT > 0 ? 'RELOADING' : `${inv.mag} | ${inv.reserve}`;
     // stars
@@ -280,7 +406,7 @@
     $('street').textContent = inside ? M.streetAt(p.x, p.z) : M.streetAt(p.x, p.z);
     $('clock').textContent = g.clockStr();
     // speed
-    if (p.inCar) { $('speedo').style.display = 'block'; $('speedo').textContent = Math.round(Math.abs(p.inCar.v) * 2.237) + ' MPH'; }
+    if (p.inCar) { $('speedo').style.display = 'block'; $('speedo').innerHTML = Math.round(Math.abs(p.inCar.v) * 2.237) + '<small>MPH</small>'; }
     else $('speedo').style.display = 'none';
     document.body.classList.toggle('driving', !!p.inCar);
     document.body.classList.toggle('scoped', p.aiming && p.weapon === 'sniper');
@@ -314,6 +440,26 @@
     for (const c of MC.veh.cars) if (c.type === 'police' && c.mode === 'chase') blip(c.x, c.z, f ? '#39f' : '#f33', 4);
     for (const q of MC.peds.list) if (q.state === 'fight' && !q.cop && !q.dead) blip(q.x, q.z, '#f80', 2.5);
     x.restore();
+    // icons (drawn upright)
+    const ang = p.camYaw + Math.PI, ca = Math.cos(ang), sa = Math.sin(ang);
+    const toMini = (wx, wz) => { const dx = (wx - p.x) * SCALE * z, dy = (wz - p.z) * SCALE * z; return [w / 2 + dx * ca - dy * sa, h / 2 + dx * sa + dy * ca]; };
+    const R2 = (w / 2 - 8) ** 2;
+    for (const q of MC.svc.pois) {
+      const lim = q.major ? 260 : 70;
+      if (Math.abs(q.x - p.x) > lim || Math.abs(q.z - p.z) > lim) continue;
+      const [mx, my] = toMini(q.x, q.z);
+      if ((mx - w / 2) ** 2 + (my - h / 2) ** 2 > R2) continue;
+      iconAt(x, mx, my, q, 7, null);
+    }
+    const pin = (wx, wz, ic) => {
+      let [mx, my] = toMini(wx, wz);
+      const dx = mx - w / 2, dy = my - h / 2, dl = Math.hypot(dx, dy), lim = w / 2 - 10;
+      if (dl > lim) { mx = w / 2 + (dx / dl) * lim; my = h / 2 + (dy / dl) * lim; }
+      iconAt(x, mx, my, ic, 8, null);
+    };
+    if (MC.game.waypoint) pin(MC.game.waypoint.x, MC.game.waypoint.z, { icon: '📍', color: '#ff3355' });
+    if (MC.story && MC.story.marker) pin(MC.story.marker.x, MC.story.marker.z, { icon: '★', color: '#ffcc33' });
+    for (const c of MC.veh.cars) if (c.owned && !c.isPlayerCar) pin(c.x, c.z, MC.svc.ICONS.owned);
     // player arrow
     x.save(); x.translate(w / 2, h / 2);
     x.rotate(-(p.h - p.camYaw));

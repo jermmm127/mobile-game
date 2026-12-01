@@ -4,7 +4,7 @@
   const U = MC.U, M = MC.map;
   const G = (MC.game = {
     running: false, time: 0, tod: 13.5, heat: 0, stars: 0, wanted: 0, lostT: 0, pickups: [], prompt: '',
-    stats: { kills: 0, cops: 0, cars: 0, limbs: 0 }, settings: { sens: 1, vol: 0.7, gore: 1.5, quality: 'auto' }, god: false,
+    stats: { kills: 0, cops: 0, cars: 0, limbs: 0 }, settings: { sens: 1, vol: 0.7, gore: 1.5, quality: 'auto', bright: 1 }, god: false,
   });
   try { Object.assign(G.settings, JSON.parse(localStorage.getItem('motorcity.settings') || '{}')); } catch (e) { /* ignore */ }
 
@@ -33,7 +33,7 @@
   };
 
   // ------------------------------------------------------------------ crime & wanted level
-  const TH = [0, 1, 3, 6, 10, 16];
+  const TH = [0, 1, 3.5, 7, 11, 17];
   G.crime = function (amount, x, z, force) {
     // only counts when someone can see it
     let witnesses = 0;
@@ -47,14 +47,14 @@
     if (G.stars > before && before === 0) MC.hud.toast('The cops are coming!', 1500);
   };
   G.clearWanted = function () {
-    G.heat = 0; G.stars = 0; G.wanted = 0; G.lostT = 0;
+    G.heat = 0; G.stars = 0; G.wanted = 0; G.lostT = 0; G.lethal = false; G.wantedCar = null; G.bustT = 0;
     for (const p of MC.peds.list) if (p.cop && p.state === 'fight') { p.state = 'walk'; p.target = -1; }
     for (const c of MC.veh.cars) if (c.mode === 'chase') c.mode = 'parked';
     MC.audio && MC.audio.siren(false);
   };
   G.onKill = function (ped) {
     G.stats.kills++;
-    if (ped.cop) { G.stats.cops++; G.crime(2.5, ped.x, ped.z); }
+    if (ped.cop) { G.stats.cops++; G.crime(2.5, ped.x, ped.z, true); G.lethal = true; }
     else G.crime(1, ped.x, ped.z);
   };
   G.dropCash = function (x, z, amount) {
@@ -90,7 +90,7 @@
     for (const p of MC.peds.list) {
       if (!p.cop || p.dead || p.inCar) continue;
       const d = Math.hypot(p.x - pl.x, p.z - pl.z);
-      if (d < 55 && p.los(pl.x, pl.z, d)) return true;
+      if (d < 42 && p.los(pl.x, pl.z, d)) return true;
     }
     for (const c of MC.veh.cars) if (c.mode === 'chase' && Math.hypot(c.x - pl.x, c.z - pl.z) < 45) return true;
     return false;
@@ -98,9 +98,28 @@
   function police(dt) {
     const pl = MC.player;
     if (G.stars === 0) return;
-    // losing the cops
-    if (copSeesPlayer(pl)) G.lostT = 0; else G.lostT += dt;
-    if (G.lostT > 14 + G.stars * 3) {
+    // losing the cops: they track the player, or the car they were last seen in
+    const seen = copSeesPlayer(pl);
+    if (seen) {
+      G.lostT = 0; G.knownX = pl.x; G.knownZ = pl.z;
+      G.wantedCar = pl.inCar || null;
+    } else {
+      const trackedCar = pl.inCar && pl.inCar === G.wantedCar;
+      if (trackedCar) { G.knownX = pl.x; G.knownZ = pl.z; }
+      G.lostT += dt * (trackedCar ? 0.6 : pl.inCar ? 2.2 : 1);
+    }
+    if (G.knownX === undefined) { G.knownX = pl.x; G.knownZ = pl.z; }
+    if (G.stars >= 3) G.lethal = true;
+    // aiming a gun at a cop makes them shoot
+    if (!G.lethal && pl.aiming && pl.camFwd) {
+      for (const p of MC.peds.list) {
+        if (!p.cop || p.dead || p.inCar) continue;
+        const dx = p.x - pl.x, dz = p.z - pl.z, d = Math.hypot(dx, dz);
+        if (d < 22 && (dx * pl.camFwd.x + dz * pl.camFwd.z) / (d * Math.hypot(pl.camFwd.x, pl.camFwd.z)) > 0.96) { G.aimCopT = (G.aimCopT || 0) + dt; if (G.aimCopT > 1) { G.lethal = true; MC.dialog.say(p, 'He\'s got a gun! Open fire!', 2.5); } }
+      }
+    }
+    updateArrest(dt, pl);
+    if (G.lostT > 9 + G.stars * 2.5) {
       G.stars--; G.heat = G.stars ? TH[G.stars] : 0; G.wanted = G.stars; G.lostT = 0;
       if (!G.stars) { G.clearWanted(); MC.hud.toast('You lost the cops', 1600); return; }
     }
@@ -110,20 +129,53 @@
     for (const c of MC.veh.cars) if (c.mode === 'chase') cars++;
     G.spawnT = (G.spawnT || 0) - dt;
     if (G.spawnT <= 0) {
-      G.spawnT = 2.5;
-      if (cars < Math.min(5, G.stars)) spawnCopCar(pl);
-      else if (foot < G.stars * 2) spawnFootCop(pl);
+      G.spawnT = 5 - G.stars * 0.4;
+      if (cars < Math.min(4, G.stars - 1)) spawnCopCar(pl);
+      else if (foot < G.stars + 1) spawnFootCop(pl);
     }
     MC.audio && MC.audio.siren(cars > 0);
     for (const c of MC.veh.cars) if (c.mode === 'chase') chase(c, dt, pl);
   }
+  // arrests: stand still near a cop (no shooting, no aiming) and you get cuffed
+  function updateArrest(dt, pl) {
+    if (G.lethal || pl.dead) { G.bustT = 0; return; }
+    let near = null;
+    for (const p of MC.peds.list) if (p.cop && !p.dead && !p.inCar && p.role === 'cop' && Math.hypot(p.x - pl.x, p.z - pl.z) < (pl.inCar ? 3.6 : 2.6)) { near = p; break; }
+    const still = pl.inCar ? pl.inCar.speed < 1 : pl.speed < 1.2;
+    const calm = MC.game.time - pl.lastShot > 2 && !pl.aiming;
+    if (near && still && calm) {
+      G.bustT = (G.bustT || 0) + dt;
+      MC.hud.progress(G.bustT / 3, pl.inCar ? 'Cop is pulling you out of the car…' : 'Getting arrested… (move to resist)');
+      if (!near.saidCuff) { near.saidCuff = true; MC.dialog.say(near, U.pick(['Hands behind your back!', 'You\'re under arrest!', 'Don\'t move!']), 2.5); }
+      if (G.bustT >= 3) bust();
+    } else if (G.bustT > 0) {
+      G.bustT = 0;
+      if (near && !still && Math.random() < 0.5) MC.dialog.say(near, 'Stop resisting!', 1.8);
+    }
+  }
+  function bust() {
+    const pl = MC.player;
+    G.bustT = 0;
+    if (pl.inCar) pl.exitCar(true);
+    const fee = Math.min(pl.cash, 250 + G.stars * 150);
+    pl.cash -= fee;
+    const lostDrugs = pl.items.drugs || 0;
+    pl.items.drugs = 0;
+    for (const id of ['smg', 'shotgun', 'rifle', 'sniper', 'rpg', 'grenade']) pl.inventory[id].reserve = Math.floor(pl.inventory[id].reserve * 0.5);
+    G.clearWanted();
+    for (const p of MC.peds.list.slice()) if (p.cop && !p.home && !p.inCar) p.despawn();
+    pl.x = M.POLICE_SPAWN.x; pl.z = M.POLICE_SPAWN.z; pl.y = 0.15; pl.h = Math.PI; pl.camYaw = Math.PI;
+    MC.hud.big('BUSTED', 'Bail $' + fee + (lostDrugs ? ' · ' + lostDrugs + ' bags confiscated' : '') + ' · half your ammo seized', 3200);
+    G.stats.busted = (G.stats.busted || 0) + 1;
+  }
+  G.bust = bust;
   function spawnFootCop(pl) {
     for (let t = 0; t < 10; t++) {
       const n = M.pnodes[Math.floor(Math.random() * M.pnodes.length)];
       const d = Math.hypot(n.x - pl.x, n.z - pl.z);
       if (d < 55 || d > 95) continue;
-      const p = new MC.peds.Ped({ role: 'cop', x: n.x, z: n.z, armed: G.stars >= 4 ? 'smg' : 'pistol' });
-      if (G.stars >= 4) p.char.setWeapon(MC.makeGunMesh('smg'));
+      const p = new MC.peds.Ped({ role: 'cop', x: n.x, z: n.z, armed: G.stars >= 5 ? 'smg' : 'pistol' });
+      if (G.stars >= 5) p.char.setWeapon(MC.makeGunMesh('smg'));
       p.state = 'fight';
       return;
     }
@@ -142,7 +194,7 @@
     }
   }
   function chase(c, dt, pl) {
-    const tx = pl.inCar ? pl.inCar.x : pl.x, tz = pl.inCar ? pl.inCar.z : pl.z;
+    const tx = G.knownX, tz = G.knownZ;
     const d = Math.hypot(tx - c.x, tz - c.z);
     let gx, gz;
     if (d < 40) { gx = tx; gz = tz; }
@@ -164,7 +216,9 @@
     }
     let steer = U.clamp(U.angDiff(c.h, Math.atan2(gx - c.x, gz - c.z)) * 2.2, -1, 1);
     let throttle = Math.abs(steer) > 0.8 ? 0.45 : 1;
-    if (!pl.inCar && d < 16) { throttle = c.v > 1 ? -1 : 0; if (c.speed < 1.5) deployCops(c); }
+    const realD = Math.hypot((pl.inCar ? pl.inCar.x : pl.x) - c.x, (pl.inCar ? pl.inCar.z : pl.z) - c.z);
+    if ((!pl.inCar && realD < 16) || (d < 12 && realD > 30)) { throttle = c.v > 1 ? -1 : 0; if (c.speed < 1.5) deployCops(c); }
+    if (pl.inCar && pl.inCar.speed < 1 && realD < 9 && c.speed < 2) deployCops(c);
     if (c.rev > 0) { c.rev -= dt; throttle = -1; steer = -steer; }
     else if (c.speed < 1.2 && throttle > 0) { c.stuck += dt; if (c.stuck > 1.4) { c.rev = 1.1; c.stuck = 0; } }
     else c.stuck = 0;
@@ -175,8 +229,8 @@
     c.mode = 'police-stop';
     if (c.driver) { const d = c.driver; c.ejectDriver(); d.state = 'fight'; }
     const fx = Math.sin(c.h), fz = Math.cos(c.h), rx = -fz, rz = fx;
-    const p = new MC.peds.Ped({ role: 'cop', x: c.x + rx * (c.W / 2 + 0.8), z: c.z + rz * (c.W / 2 + 0.8), armed: G.stars >= 3 ? 'shotgun' : 'pistol' });
-    if (G.stars >= 3) p.char.setWeapon(MC.makeGunMesh('shotgun'));
+    const p = new MC.peds.Ped({ role: 'cop', x: c.x + rx * (c.W / 2 + 0.8), z: c.z + rz * (c.W / 2 + 0.8), armed: G.stars >= 4 ? 'shotgun' : 'pistol' });
+    if (G.stars >= 4) p.char.setWeapon(MC.makeGunMesh('shotgun'));
     p.state = 'fight';
     void fx;
   }
@@ -189,6 +243,7 @@
       // chat with a nearby pedestrian
       let best = null, bd = 2.2;
       for (const p of MC.peds.list) { if (p.dead || p.inCar || p.removed || p.state === 'fight') continue; const d = Math.hypot(p.x - pl.x, p.z - pl.z); if (d < bd) { bd = d; best = p; } }
+      if (best && best.role === 'addict') { MC.svc.deal(best); return; }
       if (best) {
         MC.dialog.say(pl, U.pick(['Hey.', 'What\'s good?', 'Yo.', 'How you doin\'?']), 1.6);
         const line = best.gang ? MC.dialog.line('gangWarn') : best.home ? MC.dialog.line('greet') : MC.dialog.line('talk');
@@ -232,13 +287,15 @@
     G.prompt = '';
     if (pl.dead) return;
     const t = MC.input.touch;
-    if (pl.inCar) { if (pl.inCar.speed < 8) G.prompt = (t ? 'CAR' : 'F') + ' — exit vehicle'; return; }
+    if (MC.story.prompt) { G.prompt = (t ? 'USE' : 'E') + ' — ' + MC.story.prompt; return; }
+    if (pl.inCar) { const ap = MC.svc.autoPrompt(); if (ap) { G.prompt = (t ? 'USE' : 'E') + ' — ' + ap; return; } if (pl.inCar.speed < 8) G.prompt = (t ? 'CAR' : 'F') + ' — exit vehicle'; return; }
     const h = MC.rob.nearestHold();
     if (h) { G.prompt = (t ? 'Hold USE' : 'Hold E') + ' — ' + h.label; return; }
     const it = nearestInteraction(pl);
     if (it) { G.prompt = (t ? 'USE' : 'E') + ' — ' + it.label; return; }
+    if ((pl.items.drugs || 0) > 0) { for (const q of MC.peds.list) if (q.role === 'addict' && !q.dead && Math.hypot(q.x - pl.x, q.z - pl.z) < 2.2) { G.prompt = (t ? 'USE' : 'E') + ' — Sell to the buyer'; return; } }
     const c = pl.nearestCar();
-    if (c) G.prompt = (t ? 'CAR' : 'F') + ' — ' + (c.driver ? 'carjack ' : 'steal ') + (c.type === 'police' ? 'police cruiser' : c.type);
+    if (c) G.prompt = (t ? 'CAR' : 'F') + ' — ' + (c.owned ? 'get in your ' : c.driver ? 'carjack the ' : 'steal the ') + c.T.name;
   }
 
   // ------------------------------------------------------------------ day / night
@@ -299,9 +356,10 @@
     zen.copy(ZNIGHT).lerp(ZDAY, day).lerp(ZDUSK, dusk * 0.5);
     MC.scene.background = sky;
     MC.scene.fog.color.copy(sky);
-    sun.intensity = 0.1 + day * 0.62;
+    const br = G.settings.bright || 1;
+    sun.intensity = (0.1 + day * 0.62) * br;
     sun.color.setHSL(0.09, 0.25 + dusk * 0.6, 0.62 + day * 0.28);
-    hemi.intensity = 0.3 + day * 0.34;
+    hemi.intensity = (0.3 + day * 0.34) * br + (br > 1 ? (br - 1) * 0.25 * (1 - day) : 0);
     hemi.color.setHSL(0.58, 0.45, 0.55 + day * 0.25);
     hemi.groundColor.setHSL(0.08, 0.35, 0.2 + day * 0.15);
     const ang = ((t - 6) / 12) * Math.PI;
@@ -364,15 +422,18 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     scene.add(sun); scene.add(sun.target);
     MC.city.build(scene);
+    MC.shelby.build(scene);
     makeSky(scene);
     MC.rob.init(scene);
     MC.dialog.init();
+    MC.svc.init();
     G.applyQuality();
     MC.gore.init(scene);
     MC.gore.level = G.settings.gore;
     MC.weapons.init(scene);
     MC.player.init(scene, camera);
     MC.hud.init();
+    MC.story.init(scene);
     MC.input.bindCanvas(canvas);
     // curbside parking along lanes
     const r = U.rng(4242);
@@ -426,6 +487,7 @@
 
   G.start = function () {
     G.running = true;
+    MC.story.begin();
     MC.audio.unlock();
     last = performance.now();
     requestAnimationFrame(loop);
@@ -461,7 +523,8 @@
     const phase = M.signalPhase(G.time);
     MC.city.updateSignals(phase);
     W.rebuild();
-    pl.update(dt, G.time);
+    if (MC.story.cutscene) { I.lookX = I.lookY = 0; MC.story.updateCutscene(dt, camera); }
+    else { MC.story.update(dt); pl.update(dt, G.time); }
     // cars
     for (let k = MC.veh.cars.length - 1; k >= 0; k--) {
       const c = MC.veh.cars[k];
@@ -479,16 +542,20 @@
     MC.weapons.update(dt);
     updatePickups(dt);
     MC.rob.update(dt);
+    MC.svc.update(dt, camera);
+    MC.svc.update2(dt);
     MC.dialog.update(dt, camera);
     const cf = pl.camFwd || { x: 0, z: 1 };
     const fl = Math.hypot(cf.x, cf.z) || 1;
     MC.veh.traffic(dt, pl.x, pl.z, cf.x / fl, cf.z / fl, G.maxCars);
     MC.peds.manage(dt, pl.x, pl.z, cf.x / fl, cf.z / fl, G.maxPeds);
+    G.saveT = (G.saveT || 0) + dt; if (G.saveT > 20) { G.saveT = 0; MC.story.save(); }
     cullT -= dt;
     if (cullT <= 0) { cullT = 0.25; MC.city.cull(pl.x, pl.z, G.far); }
     daylight(dt);
     updatePrompt();
     MC.hud.update(dt);
+    const ob = document.getElementById('objective'); const ol = MC.story.missionLabel || ''; if (ob._t !== ol) { ob._t = ol; ob.textContent = ol; ob.style.display = ol ? 'block' : 'none'; }
     renderer.render(scene, camera);
   }
 })();

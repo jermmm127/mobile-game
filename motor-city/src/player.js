@@ -37,6 +37,24 @@
     MC.audio && MC.audio.click();
   };
   P.def = () => MC.weapons.DEFS[P.weapon];
+  // touch aim assist: pull the crosshair toward the nearest threat inside a small cone
+  P.aimAssist = function () {
+    const f = P.camFwd; if (!f) return;
+    let best = null, bs = 0.975;
+    for (const q of MC.peds.list) {
+      if (q.dead || q.inCar || q.removed) continue;
+      const tx = q.x - P.camera.position.x, ty = q.y + 1.25 - P.camera.position.y, tz = q.z - P.camera.position.z, d = Math.hypot(tx, ty, tz);
+      if (d > 50 || d < 1) continue;
+      const dot = (tx * f.x + ty * f.y + tz * f.z) / d;
+      const threat = q.state === 'fight' || q.cop || q.gang ? 0.01 : 0;
+      if (dot + threat > bs && q.los(P.x, P.z, Math.hypot(q.x - P.x, q.z - P.z))) { bs = dot + threat; best = { q, tx, ty, tz, d }; }
+    }
+    if (!best) return;
+    const yaw = Math.atan2(best.tx, best.tz), pitch = Math.asin(U.clamp(best.ty / best.d, -1, 1));
+    P.camYaw += U.angDiff(P.camYaw, yaw) * 0.6;
+    P.camPitch += (pitch - P.camPitch) * 0.6;
+    const cp = Math.cos(P.camPitch); P.camFwd.set(Math.sin(P.camYaw) * cp, Math.sin(P.camPitch), Math.cos(P.camYaw) * cp);
+  };
 
   P.hurt = function (dmg, attacker, explosive) {
     if (P.dead || MC.game.god) return;
@@ -82,11 +100,14 @@
       setTimeout(() => MC.dialog.say(d, MC.dialog.line('carjacked'), 2.5), 300);
       MC.audio && MC.audio.scream(d.x, d.z);
       MC.game.crime(c.type === 'police' ? 2 : 0.9, P.x, P.z);
-      MC.hud.toast(c.type === 'police' ? 'Stole a police cruiser!' : 'Carjacked!', 1400);
+      MC.game.stats.cars++;
     } else if (c.type === 'police') MC.game.crime(1.5, P.x, P.z);
     c.leaveRails();
     if (c.parkedSpot) { c.parkedSpot.car = null; c.parkedSpot = null; }
     c.mode = 'player'; c.isPlayerCar = true; c.sirenOn = false;
+    if (!c.owned) c.stolen = true;
+    MC.hud.carCard(c);
+    MC.story.event('carEnter', c);
     P.inCar = c;
     P.char.group.visible = false;
     P.camYaw = c.h;
@@ -147,7 +168,7 @@
     if (P.inCar) driveUpdate(dt, time);
     else footUpdate(dt, time);
     weaponUpdate(dt, time);
-    if (I.consume('KeyE') && !P.inCar) MC.game.interact();
+    if (I.consume('KeyE')) { if (!P.inCar) MC.game.interact(); else if (MC.svc.autoPrompt()) MC.svc.autoMenu(); }
   };
 
   function moveInput() {
@@ -245,7 +266,7 @@
       P.camYaw += U.angDiff(P.camYaw, target) * Math.min(1, dt * 3);
       P.camPitch += (-0.18 - P.camPitch) * Math.min(1, dt * 2);
     }
-    updateCamera(dt, c.type === 'bus' ? 13 : 7.2, true);
+    updateCamera(dt, c.type === 'bus' ? 13 : c.isBike ? 4.8 : 7.2, true);
     MC.audio && MC.audio.engineSpeed(Math.abs(c.v) / c.T.maxV, throttle);
   }
   function runOver(c, p, sp) {
@@ -322,6 +343,7 @@
     const want = def.auto ? I.fire : pressed;
     if (!want || P.fireT > 0) return;
     if (P.inCar && !(P.weapon === 'pistol' || P.weapon === 'smg')) return;
+    if (I.touch && !def.melee && MC.game.settings.assist !== 0) P.aimAssist();
     if (def.melee) {
       P.fireT = def.rate; P.meleeT = 0.25; P.lastShot = t;
       MC.weapons.melee(P, def);

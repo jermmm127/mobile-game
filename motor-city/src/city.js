@@ -2,7 +2,7 @@
 // Procedural Detroit-inspired city: roads, blocks, buildings (exterior + interior), landmarks.
 (function () {
   const U = MC.U, M = MC.map, Geo = U.Geo;
-  const C = (MC.city = { chunks: [], shops: [], interactions: [], interiors: [], parking: [], robSites: [], cams: [], pumps: [], lamps: [], gangSpots: [] });
+  const C = (MC.city = { chunks: [], shops: [], interactions: [], interiors: [], parking: [], robSites: [], cams: [], pumps: [], lamps: [], gangSpots: [], autoBays: [] });
 
   let mats;
   function makeMaterials() {
@@ -51,7 +51,7 @@
   const BRICK = [0xc0583a, 0xa84a32, 0xd27a4f, 0x8e3b2c, 0xe0b27a, 0xb39a78, 0x2f7a74, 0xd9c8a8, 0xc94f5c, 0x3e6fa8, 0xe8a23a];
   const TOWER = [0xffffff, 0xdfe8f0, 0xcfdde8, 0xe8e0d0, 0xd0d8e0];
   const SIDING = [0xf2e6c9, 0x9cc9e6, 0xf4d35e, 0x9ed8b4, 0xf7b2a4, 0xc5b3e6, 0xffffff, 0x7fb3d5, 0xe9c46a, 0xf28482, 0xb5d99c];
-  const FLOORS = { pawn: 0x8a6a4a, bank: 0xe6e0d4, stash: 0x5a4a3a, store: 0xcfcac0, diner: 0xe8e2d0, bar: 0x4a3426, gunshop: 0x6b6158, lobby: 0xd8d4cc, house: 0x8a6440, warehouse: 0x77756f, police: 0x9a9a94, hospital: 0xdfe3e0, station: 0xb8ad98, museum: 0xcfc5b0, casino: 0x5a1830 };
+  const FLOORS = { compound: 0x5c5850, pawn: 0x8a6a4a, bank: 0xe6e0d4, stash: 0x5a4a3a, store: 0xcfcac0, diner: 0xe8e2d0, bar: 0x4a3426, gunshop: 0x6b6158, lobby: 0xd8d4cc, house: 0x8a6440, warehouse: 0x77756f, police: 0x9a9a94, hospital: 0xdfe3e0, station: 0xb8ad98, museum: 0xcfc5b0, casino: 0x5a1830 };
 
   // ------------------------------------------------------------------ interior frame mapper
   function frame(b) {
@@ -264,6 +264,23 @@
       K.box(W - 1.4, D - 1.4, W - 0.4, D - 0.4, 0.18, 1.1, 0x34383e, true);
       site.safe = K.pos(W - 0.9, D - 2.1); site.safeHit = K.pos(W - 0.9, D - 0.9);
       C.interactions.push({ x: site.safe[0], z: site.safe[1], kind: 'stash', site, label: 'Grab the gang stash (hold)' });
+    },
+    compound(K, W, D, b) {
+      const site = newSite(K, 'compound', b, [1500, 4000]);
+      site.gang = b.gang;
+      for (let k = 0; k < 3; k++) {
+        const u = 3 + k * ((W - 6) / 3), w = D * 0.45;
+        K.box(u, w, u + 3, w + 1.4, 0.15, 0.85, 0x6b4a2a, true);
+        for (let q = 0; q < 10; q++) K.box(u + 0.2 + (q % 5) * 0.52, w + 0.2 + Math.floor(q / 5) * 0.55, u + 0.62 + (q % 5) * 0.52, w + 0.6 + Math.floor(q / 5) * 0.55, 0.85, 0.98, q % 3 ? 0xf4f4f4 : 0x3c9a4c, false);
+        K.box(u + 1.2, w + 0.5, u + 1.6, w + 0.9, 0.98, 1.05, 0xb0b0b0, false);
+        const [ix, iz] = K.pos(u + 1.5, w - 0.7);
+        C.interactions.push({ x: ix, z: iz, kind: 'drugs', site, label: 'Bag up the product (hold)' });
+      }
+      for (let u = 2; u < W - 2; u += 3) K.box(u, D - 1.2, u + 2, D - 0.4, 0.15, 1.3 + (u % 2), 0x4a5a3a, true);
+      K.box(1, 2, 3.5, 3.2, 0.15, 0.8, 0x3a2a2a, true);
+      K.box(W - 3.5, 2, W - 1, 3.2, 0.15, 0.8, 0x3a2a2a, true);
+      K.glow(W / 2 - 1, 0.6, W / 2 + 1, 0.65, 2.8, 3.4, 0xff2050);
+      site.safe = K.pos(W / 2, D * 0.45 - 0.7);
     },
     diner(K, W, D) {
       for (let u = 0.3; u < W - 0.3; u += 2) for (let w = 0.3; w < D - 0.3; w += 2)
@@ -539,6 +556,7 @@
       ensureFacing(ch.sign, out);
     }
     if (b.fireEscape && H > 9 && H < 40) fireEscape(ch, b, gh, H);
+    if (H > gh + 3) facadeDetail(ch, b, F, gh, H, trim);
     if (H > gh + 3) pilasters(ch, b, gh, H, trim);
   }
   // make sure the most recent quad faces outward (flip if needed)
@@ -555,6 +573,37 @@
       const sw = (p, q) => { const t0 = uv[p]; uv[p] = uv[q]; uv[q] = t0; };
       sw(b0, b0 + 2); sw(b0 + 6, b0 + 4);
     }
+  }
+  // extra facade detail on the street side: pilasters, window AC units, balconies, parapet
+  function facadeDetail(ch, b, F, gh, H, trim) {
+    const r = U.rng(Math.floor(b.x0 * 31 + b.z0 * 17));
+    const tower = b.style === 'tower';
+    const bay = 3.5, floors = Math.floor((H - gh) / 3.5);
+    const P = (u0, w0, u1, w1, y0, y1, c, skip) => { const q = F.rect(u0, w0, u1, w1); ch.plain.box(q[0], y0, q[1], q[2], y1, q[3], c, skip); };
+    if (!tower) {
+      for (let u = 0; u <= F.W + 0.01; u += Math.max(5, F.W / Math.max(1, Math.round(F.W / 7)))) P(u - 0.22, -0.18, u + 0.22, 0, gh, H, trim);
+      const balcony = r.chance(0.3) && floors <= 10;
+      for (let f = 0; f < floors; f++) {
+        const y = gh + f * 3.5;
+        if (balcony && f > 0 && f % 1 === 0) {
+          for (let u = 1.5; u + 2.6 < F.W - 1; u += 7) {
+            P(u, -1.1, u + 2.6, 0, y, y + 0.15, 0x6b6b6b, 0);
+            P(u, -1.12, u + 2.6, -1.06, y + 0.15, y + 1.05, 0x222222, 8);
+            P(u - 0.03, -1.1, u + 0.03, 0, y + 0.15, y + 1.05, 0x222222, 8); P(u + 2.57, -1.1, u + 2.63, 0, y + 0.15, y + 1.05, 0x222222, 8);
+          }
+        }
+        for (let u = bay / 2; u < F.W - 1; u += bay) {
+          if (r() < 0.07) { P(u - 0.35, -0.45, u + 0.35, 0, y + 0.55, y + 1.05, 0xd8d8d0); P(u - 0.3, -0.46, u + 0.3, -0.44, y + 0.6, y + 1.0, 0x9a9a92, 8); }
+          else if (r() < 0.04) P(u - 0.6, -0.05, u + 0.6, 0, y + 0.6, y + 2.6, r.pick([0x7a1f1f, 0x1f4a7a, 0x2a5a2a, 0xd4a017]), 0);
+        }
+      }
+    } else {
+      for (let f = 0; f < floors; f += 1) { const y = gh + f * 3.5 + 3.3; P(0, -0.12, F.W, 0, y, y + 0.2, 0xb8c4cc, 0); }
+    }
+    // parapet with coping
+    const top = H + 0.6;
+    P(0, 0, F.W, 0.3, top, top + 0.9, trim);
+    P(0, F.D - 0.3, F.W, F.D, top, top + 0.9, trim);
   }
   function pilasters(ch, b, gh, H, trim) {
     if (b.style === 'tower') {
@@ -640,7 +689,7 @@
         for (let k = 0; k < 10; k++) { const u = 0.5 + R() * (F.W - 1.5), w = 0.5 + R() * (F.D - 1.5); K.box(u, w, u + 0.3 + R(), w + 0.3 + R(), 0.3, 0.45, pk([0x5a4a3a, 0x3a3a3a, 0x6a6a5a]), false); }
       }
       const rr = F.rect(0, 0, F.W, F.D);
-      C.interiors.push({ x0: rr[0], z0: rr[1], x1: rr[2], z1: rr[3], name: opts.stash ? M.GANGS[opts.gang].name + ' stash house' : abandoned ? 'Abandoned house' : 'House', h: gh });
+      C.interiors.push({ x0: rr[0], z0: rr[1], x1: rr[2], z1: rr[3], name: opts.dream ? 'The Lake House' : opts.stash ? M.GANGS[opts.gang].name + ' stash house' : abandoned ? 'Abandoned house' : 'House', h: gh });
     } else {
       ch.plain.box(x0, 0, z0, x1, gh, z1, siding);
       M.addCol(x0, z0, x1, z1, 0, gh + 3);
@@ -1162,6 +1211,63 @@
       commercial(ch, r, L.x0, L.z0, L.x0 + 34, L.z0 + 26, 'n', { type: 'diner', floors: r.int(2, 6) });
       commercial(ch, r, L.x1 - 34, L.z0, L.x1, L.z0 + 26, 'n', { type: 'store', floors: r.int(2, 6) });
     },
+    autoshop(ch, L, r, dist) {
+      plaza(ch, L);
+      const gx0 = L.x0 + 4, gx1 = L.x0 + 44, gz0 = L.z1 - 26, gz1 = L.z1 - 1, gh = 5.6, t = 0.3;
+      const wall = 0x3d5a80, trim = 0xf77f00;
+      ch.plain.box(gx0, 0.15, gz0, gx1, 0.18, gz1, 0x77736a, 0);
+      const W2 = (a0, b0, a1, b1, y0, y1, c) => { ch.plain.box(a0, y0, b0, a1, y1, b1, c); M.addCol(a0, b0, a1, b1, y0, y1); };
+      W2(gx0, gz0, gx1, gz0 + t, 0, gh, wall);
+      W2(gx0, gz0, gx0 + t, gz1, 0, gh, wall);
+      W2(gx1 - t, gz0, gx1, gz1, 0, gh, wall);
+      const bays = [[gx0 + 3, gx0 + 11], [gx0 + 14, gx0 + 22]];
+      let x = gx0;
+      for (const [a, b] of bays) { if (a - x > 0.1) W2(x, gz1 - t, a, gz1, 0, gh, wall); ch.plain.box(a, 4.4, gz1 - t, b, gh, gz1, wall); M.addCol(a, gz1 - t, b, gz1, 4.4, gh); x = b; }
+      W2(x, gz1 - t, gx1 - 6, gz1, 0, gh, wall);
+      W2(gx1 - 4, gz1 - t, gx1, gz1, 0, gh, wall);
+      ch.plain.box(gx1 - 6, 2.6, gz1 - t, gx1 - 4, gh, gz1, wall);
+      W2(gx0 + 26, gz0, gx0 + 26 + t, gz1 - 6, 0, gh, 0xd8d2c4);
+      ch.plain.box(gx0 - 0.3, gh, gz0 - 0.3, gx1 + 0.3, gh + 0.5, gz1 + 0.3, 0x2a2a2a);
+      ch.plain.box(gx0, gh - 0.6, gz1, gx1, gh - 0.3, gz1 + 0.15, trim);
+      for (const [a, b] of bays) {
+        // lift + tools
+        for (const s of [a + 0.6, b - 0.9]) { ch.plain.box(s, 0.18, gz0 + 6, s + 0.3, 3.2, gz0 + 6.3, 0xf2c200); M.addCol(s, gz0 + 6, s + 0.3, gz0 + 6.3, 0, 3.2); }
+        ch.plain.box(a + 0.6, 2.9, gz0 + 6, b - 0.6, 3.1, gz0 + 6.3, 0xf2c200);
+        for (let k = 0; k < 3; k++) ch.plain.box(a + 0.4 + k * 2.2, 0.18, gz0 + 0.4, a + 2.2 + k * 2.2, 1.1, gz0 + 1.0, k % 2 ? 0xc1121f : 0x1d3557);
+        ch.plain.box(a - 0.1, 0.17, gz1 - 7, b + 0.1, 0.19, gz1 - 0.3, 0xf2f2f2, 0);
+        C.autoBays.push({ x0: a, z0: gz0 + 1.5, x1: b, z1: gz1 + 3, name: 'Detroit Auto Body', first: a === bays[0][0] });
+      }
+      for (let k = 0; k < 4; k++) { const tx = gx0 + 23.5, tz = gz0 + 2 + k * 1.2; ch.plain.cyl(tx, tz, 0.4, 0.18, 0.9 + (k % 2) * 0.3, 10, 0x161616); }
+      M.addCol(gx0 + 23, gz0 + 1.5, gx0 + 24, gz0 + 6.5, 0, 1.2);
+      // office counter + mechanic
+      ch.plain.box(gx0 + 28, 0.15, gz0 + 8, gx1 - 2, 1.1, gz0 + 9, 0x6b4a2a); M.addCol(gx0 + 28, gz0 + 8, gx1 - 2, gz0 + 9, 0, 1.1);
+      C.shops.push({ x: gx0 + 9, z: gz0 + 3, h: 0, role: 'mechanic' });
+      C.interiors.push({ x0: gx0, z0: gz0, x1: gx1, z1: gz1, name: 'Detroit Auto Body', h: gh });
+      const uv = U.signUV(18), sx = gx0 + 12.5;
+      ch.plain.box(sx - 5.2, gh + 0.5, gz1 - 0.1, sx + 5.2, gh + 3.2, gz1 + 0.1, 0x111111);
+      ch.sign._face([[sx - 5, gh + 0.6, gz1 + 0.12], [sx + 5, gh + 0.6, gz1 + 0.12], [sx + 5, gh + 3.1, gz1 + 0.12], [sx - 5, gh + 3.1, gz1 + 0.12]], 0, 0, 1, 0xffffff, uv);
+      for (let k = 0; k < 5; k++) C.parking.push({ x: L.x0 + 50 + k * 5, z: L.z1 - 12, h: 0 });
+      commercial(ch, r, L.x0, L.z0, L.x1, L.z0 + 30, 'n', { type: r.pick(['store', 'diner', 'bar']), floors: r.int(1, 3) });
+    },
+    compound(ch, L, r, dist) {
+      const gang = M.gangAt(L.i, L.j) || 'kings';
+      ch.plain.box(L.x0, 0.15, L.z0, L.x1, 0.18, L.z1, 0x5a5a52, 8);
+      // chain-link fence with a gate on the south side
+      const fc = 0x8a8f94;
+      const fence = (x0, z0, x1, z1) => { ch.plain.box(x0, 0.15, z0, x1, 2.4, z1, fc); M.addCol(x0, z0, x1, z1, 0, 2.4); };
+      fence(L.x0 + 1, L.z0 + 1, L.x1 - 1, L.z0 + 1.1);
+      fence(L.x0 + 1, L.z0 + 1, L.x0 + 1.1, L.z1 - 1);
+      fence(L.x1 - 1.1, L.z0 + 1, L.x1 - 1, L.z1 - 1);
+      fence(L.x0 + 1, L.z1 - 1.1, L.x0 + 34, L.z1 - 1);
+      fence(L.x0 + 46, L.z1 - 1.1, L.x1 - 1, L.z1 - 1);
+      for (let x = L.x0 + 1; x < L.x1; x += 4) ch.plain.box(x - 0.06, 0.15, L.z0 + 0.95, x + 0.06, 2.6, L.z0 + 1.15, 0x5a5a5a);
+      building(ch, { x0: L.x0 + 8, z0: L.z0 + 6, x1: L.x1 - 8, z1: L.z0 + 34, door: 's', gh: 5, H: 5, style: 'ruin', col: 0x9a8a78, interior: 'compound', gang, name: M.GANGS[gang].name + ' compound', storefront: false, roofStuff: 'some' });
+      mural(ch, r, L.x0 + 8 - 0.02, L.z0 + 8, L.z0 + 32, 0.5, 4.6, -1);
+      // burnt cars, barrels, couches
+      for (let k = 0; k < 3; k++) { const x = L.x0 + 10 + k * 18, z = L.z1 - 18; ch.plain.box(x, 0.15, z, x + 4.4, 1.3, z + 1.9, 0x2a2522); ch.plain.box(x + 1, 1.3, z + 0.2, x + 3.2, 1.9, z + 1.7, 0x1a1816); M.addCol(x, z, x + 4.4, z + 1.9, 0, 1.9); }
+      for (let k = 0; k < 6; k++) { const x = L.x0 + 6 + k * 11, z = L.z0 + 42; ch.plain.cyl(x, z, 0.35, 0.15, 1.1, 10, 0x2a4a7a); }
+      for (const [x, z] of [[L.x0 + 20, L.z0 + 46], [L.x1 - 22, L.z0 + 48], [L.x0 + 40, L.z1 - 8]]) C.gangSpots.push({ x, z, gang, stash: true });
+    },
     gas(ch, L, r, dist) {
       genHouses(ch, L.i, L.j, r, dist, false, true);
       gasStation(ch, r, L.x0, L.z1 - 26, L.x0 + 2 * ((L.x1 - L.x0) / (dist === 'suburbs' ? 4 : 5)) - 0.5, L.z1);
@@ -1403,6 +1509,7 @@
       for (const m of ch.int) m.visible = vi;
     }
   };
+  C.house = (ch, x0, z0, x1, z1, door, opts) => house(ch, x0, z0, x1, z1, door, opts);
   C.interiorAt = function (x, z) {
     for (const r of C.interiors) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return r;
     return null;
