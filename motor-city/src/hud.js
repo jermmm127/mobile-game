@@ -41,6 +41,12 @@
       x.fillStyle = M.DISTRICTS[d].color;
       const a = M.RW / 2 + 2;
       x.fillRect(tx(M.X(i) + a), tx(M.Z(j) + a), (M.P - 2 * a) * SCALE, (M.P - 2 * a) * SCALE);
+      const gang = M.gangAt(i, j);
+      if (gang) {
+        x.fillStyle = M.GANGS[gang].css; x.globalAlpha = 0.28;
+        x.fillRect(tx(M.X(i) + a), tx(M.Z(j) + a), (M.P - 2 * a) * SCALE, (M.P - 2 * a) * SCALE);
+        x.globalAlpha = 1;
+      }
     }
     x.fillStyle = 'rgba(0,0,0,0.25)';
     for (const r of MC.city.interiors) if (!r.outdoor) x.fillRect(tx(r.x0), tx(r.z0), (r.x1 - r.x0) * SCALE, (r.z1 - r.z0) * SCALE);
@@ -48,12 +54,18 @@
       x.fillStyle = col; x.beginPath(); x.arc(tx(ix), tx(iz), 7, 0, 7); x.fill();
       x.fillStyle = '#fff'; x.font = 'bold 9px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ch, tx(ix), tx(iz) + 0.5);
     };
+    for (const s of MC.city.robSites) {
+      const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
+      if (s.kind === 'bank') icon(cx, cz, 'B', '#d4a017');
+      else if (s.kind === 'gas') icon(cx, cz, '⛽', '#e85d04');
+      else if (s.kind === 'pawn') icon(cx, cz, 'P', '#6a4c93');
+    }
     for (const it of MC.city.interactions) {
       if (it.kind === 'ammo') icon(it.x, it.z, 'G', '#c0392b');
       if (it.kind === 'heal') icon(it.x, it.z, 'H', '#2980b9');
       if (it.kind === 'gamble') icon(it.x, it.z, '$', '#8e44ad');
     }
-    for (const s of MC.city.shops) if (s.role === 'deskcop') icon(s.x, s.z, 'P', '#1a3a8a');
+    for (const s of MC.city.shops) if (s.role === 'deskcop') icon(s.x, s.z, '★', '#1a3a8a');
     H.baseOff = o;
   }
 
@@ -81,6 +93,20 @@
     $('deathScreen').classList.toggle('on', on);
   };
   H.modalOpen = () => invOpen || mapOpen || paused;
+  let progShown = false;
+  H.progress = function (f, label) {
+    const el = $('robBar');
+    if (f < 0) { if (progShown) { el.classList.remove('on'); progShown = false; } return; }
+    if (!progShown) { el.classList.add('on'); progShown = true; }
+    el.querySelector('i').style.width = Math.min(100, f * 100) + '%';
+    el.querySelector('span').textContent = label;
+  };
+  let lastCctv = null;
+  H.cctv = function (t) {
+    if (t === lastCctv) return;
+    lastCctv = t;
+    const el = $('cctv'); el.textContent = t; el.style.display = t ? 'block' : 'none';
+  };
 
   // ------------------------------------------------------------------ weapon wheel
   function buildWheel() {
@@ -153,7 +179,7 @@
       wl.appendChild(el);
     });
     const items = [
-      ['medkit', '🩹', 'Medkit', '+60 health'], ['vest', '🦺', 'Body armor', '+100 armor'], ['snack', '🌭', 'Coney dog', '+25 health'],
+      ['medkit', '🩹', 'Medkit', '+60 health'], ['vest', '🦺', 'Body armor', '+100 armor'], ['snack', '🌭', 'Coney dog', '+25 health'], ['jewelry', '💍', 'Stolen jewelry', 'Sell at a pawn shop'],
     ];
     const il = $('invItems'); il.innerHTML = '';
     for (const [id, ic, name, desc] of items) {
@@ -164,13 +190,14 @@
       il.appendChild(el);
     }
     const g = MC.game;
-    $('invStats').innerHTML = `<div>Cash <b>$${p.cash}</b></div><div>Health <b>${Math.ceil(p.hp)}</b></div><div>Armor <b>${Math.ceil(p.armor)}</b></div><div>Kills <b>${g.stats.kills}</b></div><div>Cops killed <b>${g.stats.cops}</b></div><div>Cars stolen <b>${g.stats.cars}</b></div><div>Limbs severed <b>${g.stats.limbs}</b></div>`;
+    $('invStats').innerHTML = `<div>Cash <b>$${p.cash}</b></div><div>Health <b>${Math.ceil(p.hp)}</b></div><div>Armor <b>${Math.ceil(p.armor)}</b></div><div>Kills <b>${g.stats.kills}</b></div><div>Cops killed <b>${g.stats.cops}</b></div><div>Cars stolen <b>${g.stats.cars}</b></div><div>Limbs severed <b>${g.stats.limbs}</b></div><div>Robberies <b>${g.stats.robberies || 0}</b></div>`;
   }
   H.useItem = function (id) {
     const p = MC.player;
     if (!p.items[id]) { H.toast('None left', 800); return; }
     if (id === 'medkit') { if (p.hp >= 100) return H.toast('Already at full health', 900); p.hp = Math.min(100, p.hp + 60); }
     if (id === 'snack') { if (p.hp >= 100) return H.toast('Not hungry', 900); p.hp = Math.min(100, p.hp + 25); }
+    if (id === 'jewelry') return H.toast('Sell jewelry at a pawn shop (P on the map)', 1500);
     if (id === 'vest') { if (p.armor >= 100) return H.toast('Armor already full', 900); p.armor = 100; }
     p.items[id]--;
     H.toast('Used ' + id, 900);
@@ -206,6 +233,10 @@
       x.fillStyle = 'rgba(0,0,0,0.6)'; x.fillText(M.DISTRICTS[d].name.toUpperCase(), ox + T(cx) + 1, oy + T(cz) + 1);
       x.fillStyle = '#fff'; x.fillText(M.DISTRICTS[d].name.toUpperCase(), ox + T(cx), oy + T(cz));
     }
+    let ly = 18;
+    x.textAlign = 'left';
+    for (const k in M.GANGS) { x.fillStyle = M.GANGS[k].css; x.fillRect(10, ly - 9, 12, 12); x.fillStyle = '#fff'; x.fillText(M.GANGS[k].name + ' turf', 28, ly + 1); ly += 18; }
+    x.textAlign = 'center';
     x.fillStyle = '#9fd3ff'; x.fillText('DETROIT RIVER', ox + T(M.W / 2), oy + T(M.RIVER_Z + 50));
     x.font = `${Math.max(9, 10 * s * 2)}px Arial`; x.fillStyle = '#ddd';
     x.save(); x.translate(ox + T(M.X(7)) - 3, oy + T(M.H * 0.3)); x.rotate(-Math.PI / 2); x.fillText('WOODWARD AVE', 0, 0); x.restore();

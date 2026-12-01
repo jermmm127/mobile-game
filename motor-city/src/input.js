@@ -96,7 +96,7 @@
     btn('bAim', () => { I.aimToggle = !I.aimToggle; document.getElementById('bAim').classList.toggle('lit', I.aimToggle); });
     btn('bJump', () => { I.keys.Space = true; press('Space'); }, () => { I.keys.Space = false; });
     btn('bEnter', () => press('KeyF'));
-    btn('bUse', () => press('KeyE'));
+    btn('bUse', () => { I.keys.KeyE = true; press('KeyE'); }, () => { I.keys.KeyE = false; });
     btn('bReload', () => press('KeyR'));
     btn('bWheel', () => { I.wheelHeld = true; }, () => { I.wheelHeld = false; I.wheelRelease = true; });
     btn('bInv', () => press('Tab'));

@@ -11,7 +11,13 @@
       this.role = o.role || 'walker';
       const cop = this.role === 'cop' || o.cop;
       const copts = cop ? { cop: true, shirt: 0x1a2a4a, pants: 0x14203a, longSleeve: true, shoes: 0x111111 } : {};
-      if (this.role === 'gang') Object.assign(copts, { shirt: U.pick([0x7a1a1a, 0x1a1a1a, 0x1a3a7a]), pants: 0x1a1a1a, jacket: U.chance(0.5) ? 0x222222 : undefined });
+      this.gang = o.gang || (this.role === 'gang' ? U.pick(Object.keys(M.GANGS)) : null);
+      if (this.role === 'gang') {
+        const gc = M.GANGS[this.gang].color;
+        Object.assign(copts, { female: false, shirt: U.chance(0.5) ? gc : 0x1a1a1a, pants: U.pick([0x1a1a1a, 0x2b3a55, 0x3d4a56]), jacket: U.chance(0.4) ? 0x1a1a1a : null, bandana: gc, hairStyle: U.pick(['fade', 'cap', 'braids', 'short']), capCol: gc });
+      }
+      if (this.role === 'guard') Object.assign(copts, { cop: true, shirt: 0x2a2a30, pants: 0x1a1a1a });
+      if (this.role === 'teller' || this.role === 'receptionist') Object.assign(copts, { shirt: 0xf2f2f2, jacket: 0x1d3557 });
       if (this.role === 'nurse') Object.assign(copts, { shirt: 0x6ab0c8, pants: 0x6ab0c8 });
       if (o.charOpts) Object.assign(copts, o.charOpts);
       this.char = new MC.Char(copts);
@@ -58,7 +64,9 @@
       this.sync();
     }
     panic(tx, tz, t) {
-      if (this.dead || this.inCar) return;
+      if (this.dead || this.inCar || this.state === 'handsup') return;
+      if (this.gang && this.crewHome) { MC.rob.onGangHurt(this.gang); return; }
+      if (this.state !== 'flee' && this.state !== 'cower' && Math.random() < 0.25) MC.dialog.say(this, MC.dialog.line('scared'), 2);
       if (this.state === 'idle' && this.role !== 'resident' && !this.armed) { this.state = 'cower'; this.stateT = t || 8; return; }
       if (this.armed && this.brave) { this.state = 'fight'; return; }
       if (U.chance(0.18) && this.state !== 'flee') { this.state = 'cower'; this.stateT = U.rand(3, 7); return; }
@@ -88,7 +96,7 @@
       }
       if (c.hp <= 0 && !c.dead) this.kill(dx, dz, W.knock || 2, part, false, attacker);
       else if (!c.dead) {
-        if (attacker === MC.player) { this.angry = true; }
+        if (attacker === MC.player) { this.angry = true; if (this.gang) MC.rob.onGangHurt(this.gang); }
         if (this.armed || (this.brave && !this.cop && attacker === MC.player && U.chance(0.4))) this.state = 'fight';
         else this.panic(attacker ? attacker.x : this.x, attacker ? attacker.z : this.z);
       }
@@ -99,6 +107,7 @@
       this.state = 'dead';
       this.deadT = 0;
       if (!silent && (attacker === MC.player || attacker === undefined)) MC.game.onKill(this);
+      if (this.gang && attacker === MC.player) MC.rob.onGangHurt(this.gang);
       if (this.cash > 0 && !silent) MC.game.dropCash(this.x, this.z, this.cash);
       this.cash = 0;
       // witnesses panic
@@ -154,6 +163,7 @@
       this.speed = 0;
       switch (this.state) {
         case 'walk': {
+          if (this.talkT > 0) { this.talkT -= dt; break; }
           if (this.target < 0) { this.target = M.nearestPNode(this.x, this.z); }
           const n = M.pnodes[this.target];
           const d = this.moveToward(n.x + this.ox, n.z + this.oz, this.walkSpeed, dt);
@@ -161,6 +171,12 @@
             this.pickNext();
             if (this.cross && phase[this.cross] !== 'g') { this.state = 'wait'; }
           }
+          break;
+        }
+        case 'handsup': {
+          aim = 3;
+          this.h += U.angDiff(this.h, Math.atan2(pl.x - this.x, pl.z - this.z)) * Math.min(1, dt * 5);
+          if (!MC.rob.active || (MC.rob.active.clerk !== this && this.role !== 'teller')) { this.handsT = (this.handsT || 0) + dt; if (this.handsT > 4) { this.state = 'cower'; this.stateT = 6; this.handsT = 0; } }
           break;
         }
         case 'wait': {
@@ -176,7 +192,7 @@
         }
         case 'cower': {
           this.stateT -= dt;
-          c.parts.armL.rotation.x = -2.8; c.parts.armR.rotation.x = -2.8;
+          aim = 3;
           if (this.stateT <= 0) { this.state = this.home ? 'idle' : 'flee'; this.stateT = 6; this.threatX = pl.x; this.threatZ = pl.z; }
           break;
         }
@@ -189,6 +205,7 @@
           break;
         }
         case 'fight': {
+          if (!this.shouted) { this.shouted = true; if (this.cop || this.role === 'guard') MC.dialog.say(this, MC.dialog.line(this.role === 'guard' ? 'guard' : 'cop'), 2.5); }
           const tx = pl.inCar ? pl.inCar.x : pl.x, tz = pl.inCar ? pl.inCar.z : pl.z;
           const d = Math.hypot(tx - this.x, tz - this.z);
           if (pl.dead) { this.state = this.home ? 'idle' : 'walk'; break; }
@@ -225,7 +242,10 @@
       // separation from player
       if (!pl.inCar) {
         const dx = this.x - pl.x, dz = this.z - pl.z, d = Math.hypot(dx, dz);
-        if (d < 0.65 && d > 1e-3) { this.x = pl.x + (dx / d) * 0.65; this.z = pl.z + (dz / d) * 0.65; }
+        if (d < 0.65 && d > 1e-3) {
+          this.x = pl.x + (dx / d) * 0.65; this.z = pl.z + (dz / d) * 0.65;
+          if (pl.speed > 3 && !this.home && (this.bumpT || 0) < MC.game.time) { this.bumpT = MC.game.time + 6; MC.dialog.say(this, MC.dialog.line('bump'), 2); }
+        }
       }
       const hit = this.collide();
       // stuck detection
@@ -243,7 +263,6 @@
       void hit;
       this.sync();
       c.animate(dt, this.speed, aim, 0);
-      if (this.state === 'cower') { c.parts.armL.rotation.x = -2.8; c.parts.armR.rotation.x = -2.8; }
     }
     los(tx, tz, d) {
       const dx = (tx - this.x) / d, dz = (tz - this.z) / d;
@@ -292,7 +311,7 @@
         if (d > 130 || (p.deadT > 120 && d > 30)) p.despawn();
         continue;
       }
-      if (p.home) { if (d > 110) p.despawn(); continue; }
+      if (p.home) { if (d > (p.crewHome ? 150 : 110)) p.despawn(); continue; }
       if (p.role === 'cop' && MC.game.wanted > 0 && d < 260) continue;
       if (d > 170 || (p.wantRespawn && d > 35)) { p.despawn(); continue; }
       walkers++;
@@ -322,9 +341,10 @@
     for (const s of MC.city.shops) {
       if (s.ped) continue;
       const d = Math.hypot(s.x - px, s.z - pz);
-      if (d < 70 && d > 8) {
-        const p = new Ped({ role: s.role, state: 'idle', home: s, x: s.x, z: s.z, h: s.h, cop: s.cop, armed: s.armed ? 'shotgun' : s.cop ? 'pistol' : null });
-        if (s.armed) { p.brave = true; p.char.setWeapon(MC.makeGunMesh('shotgun')); }
+      if (d < 70 && (d > 8 || MC.city.interiorAt(px, pz))) {
+        const p = new Ped({ role: s.role, state: 'idle', home: s, x: s.x, z: s.z, h: s.h, cop: s.cop, armed: s.armed || (s.cop ? 'pistol' : null) });
+        if (s.armed) { p.brave = true; if (s.role === 'guard') p.char.setWeapon(MC.makeGunMesh(s.armed)); }
+        p.site = s.site || null;
         p.shop = s; s.ped = p;
       }
     }

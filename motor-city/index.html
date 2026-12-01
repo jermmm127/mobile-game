@@ -122,6 +122,47 @@ body.touch #topRight { top: 8px; }
 body.touch #cash { font-size: 22px; } body.touch #stars { font-size: 18px; }
 body.touch #prompt { bottom: auto; top: 26%; }
 @media (max-height: 420px) { body.touch #minimapWrap { width: 96px; height: 96px; } body.touch #bars { top: 114px; width: 96px; } body.touch #bMap { top: 140px; } body.touch #bInv { top: 140px; } body.touch #bWheel { top: 192px; } }
+/* ---- screen fitting (phones: notches, toolbars, rotation) ---- */
+:root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+html, body { position: fixed; inset: 0; width: 100%; height: var(--vh, 100%); overscroll-behavior: none; }
+canvas#game { width: var(--vw, 100%) !important; height: var(--vh, 100%) !important; }
+#hud { top: var(--st); left: var(--sl); right: var(--sr); bottom: var(--sb); position: fixed; }
+#tbWrap { position: fixed; top: var(--st); left: var(--sl); right: var(--sr); bottom: var(--sb); pointer-events: none; z-index: 5; }
+#tbWrap .tb { position: absolute; }
+#touchLayer { height: var(--vh, 100%); }
+#dmg, #scope { position: fixed; }
+@media (max-height: 400px) { body.touch #tbWrap .tb { transform: scale(.86); } body.touch #topRight { transform: scale(.85); transform-origin: top right; } body.touch #loc { font-size: 16px; } }
+@media (max-height: 340px) { body.touch #tbWrap .tb { transform: scale(.74); } }
+#rotate { position: fixed; inset: 0; z-index: 40; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(8,8,14,0.94); text-align: center; padding: 24px; font-family: Arial; }
+#rotate b { font-size: 54px; animation: rot 1.6s ease-in-out infinite; display: block; }
+@keyframes rot { 50% { transform: rotate(90deg); } }
+body.touch.portrait #rotate:not(.dismissed) { display: flex; }
+body.portrait.touch #minimapWrap { width: 92px; height: 92px; }
+body.portrait.touch #bars { top: 110px; width: 92px; }
+body.portrait.touch #locWrap { left: 112px; }
+body.portrait.touch #bPause { left: calc(16px + var(--sl)); top: calc(300px + var(--st)); transform: none; }
+/* ---- dialog / robbery UI ---- */
+#bubbles { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+.bubble { position: absolute; left: 0; top: 0; max-width: 220px; background: #fff; color: #111; font: bold 13px Arial, sans-serif; padding: 6px 10px; border-radius: 10px; box-shadow: 0 3px 8px rgba(0,0,0,.35); white-space: normal; transform-origin: 50% 100%; }
+.bubble::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-top-color: #fff; border-bottom: 0; }
+#subtitle { position: absolute; left: 50%; bottom: 14%; transform: translateX(-50%); max-width: 80%; text-align: center; font: bold 17px Arial, sans-serif; color: #fff; text-shadow: 0 2px 3px #000, 0 0 6px #000; opacity: 0; transition: opacity .25s; }
+#subtitle b { color: var(--accent); }
+#subtitle.on { opacity: 1; }
+#dialogBox { position: fixed; left: 50%; bottom: calc(16px + var(--sb)); transform: translate(-50%, 20px); width: min(560px, 92vw); background: rgba(12,12,18,0.92); border: 1px solid rgba(255,255,255,0.15); border-left: 4px solid var(--accent); border-radius: 8px; padding: 14px 16px; z-index: 25; opacity: 0; pointer-events: none; transition: all .18s; font-family: Arial, sans-serif; }
+#dialogBox.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.dSpeaker { color: var(--accent); font-weight: 900; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; }
+.dText { margin: 6px 0 10px; font-size: 15px; line-height: 1.4; }
+.dChoices { display: flex; flex-direction: column; gap: 6px; }
+.dChoices button { text-align: left; background: rgba(255,255,255,0.07); color: #fff; border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; padding: 9px 12px; font: bold 14px Arial, sans-serif; cursor: pointer; }
+.dChoices button:hover, .dChoices button:active { background: rgba(255,204,51,0.22); border-color: var(--accent); }
+.dChoices button i { display: inline-block; width: 20px; height: 20px; line-height: 20px; text-align: center; border-radius: 4px; background: var(--accent); color: #111; font-style: normal; margin-right: 10px; font-size: 12px; }
+#robBar { position: absolute; left: 50%; bottom: 30%; transform: translateX(-50%); width: min(340px, 70vw); display: none; text-align: center; }
+#robBar.on { display: block; }
+#robBar span { font: bold 14px Arial, sans-serif; text-shadow: 0 2px 3px #000; }
+#robBar div { height: 10px; margin-top: 6px; background: rgba(0,0,0,0.6); border-radius: 5px; overflow: hidden; border: 1px solid rgba(255,255,255,0.25); }
+#robBar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffcc33, #ff7a3a); }
+#cctv { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: none; font: bold 13px Arial, sans-serif; background: rgba(160,0,20,0.85); padding: 6px 12px; border-radius: 4px; white-space: nowrap; max-width: 92%; overflow: hidden; text-overflow: ellipsis; animation: blink 1s infinite; }
+body.touch #cctv { top: 46px; font-size: 11px; }
 </style>
 </head>
 <body>
@@ -149,13 +190,19 @@ body.touch #prompt { bottom: auto; top: 26%; }
   <div id="toast"></div>
   <div id="bigMsg"></div>
   <div id="prompt"></div>
+  <div id="subtitle"></div>
+  <div id="robBar"><span></span><div><i></i></div></div>
+  <div id="cctv"></div>
   <div id="deathScreen"><h1>FLATLINED</h1><p>Respawning at Receiving Hospital…</p></div>
 </div>
 
-<div class="tb" id="bFire">FIRE</div><div class="tb" id="bAim">AIM</div><div class="tb" id="bJump">JUMP</div>
+<div id="tbWrap"><div class="tb" id="bFire">FIRE</div><div class="tb" id="bAim">AIM</div><div class="tb" id="bJump">JUMP</div>
 <div class="tb" id="bReload">RELOAD</div><div class="tb" id="bEnter">CAR</div><div class="tb" id="bUse">USE</div>
 <div class="tb" id="bWheel">GUNS</div><div class="tb" id="bInv">BAG</div><div class="tb" id="bSprint">RUN</div>
-<div class="tb" id="bMap">MAP</div><div class="tb" id="bBrake">BRAKE</div><button id="bPause">II</button>
+<div class="tb" id="bMap">MAP</div><div class="tb" id="bBrake">BRAKE</div></div><button id="bPause">II</button>
+<div id="bubbles"></div>
+<div id="dialogBox"></div>
+<div id="rotate"><b>📱</b><div style="font-size:20px;font-weight:900">Turn your phone sideways</div><div style="opacity:.7;font-size:14px">Motor City plays best in landscape.</div><button class="btn" id="rotateOk">Play in portrait anyway</button></div>
 
 <div id="wheel"><div id="wheelName"></div></div>
 
@@ -173,7 +220,7 @@ body.touch #prompt { bottom: auto; top: 26%; }
   <label>Gore <select id="gore"><option value="0.5">Low</option><option value="1">Normal</option><option value="1.5">Extreme</option><option value="2.5">Insane</option></select></label>
   <label>Graphics <select id="quality"><option value="auto">Auto</option><option value="low">Low (phones)</option><option value="med">Medium</option><option value="high">High</option></select></label>
   <button class="btn" id="resume" style="width:100%;padding:10px;margin-top:8px">RESUME</button>
-  <div class="keys">WASD move · Mouse look · LMB shoot · RMB aim · Shift sprint · Space jump / handbrake · F enter/steal/exit car · E use / buy · R reload · Q (hold) weapon wheel · 1-9 weapons · Tab inventory · H medkit · M map · G siren · Esc pause</div>
+  <div class="keys">Rob a store: aim a gun at the clerk, or talk to them (E) and pick "Rob". Hold E at safes, vaults and stashes. Shoot cameras first, or wipe the recorder in the back room before the timer runs out.<br>WASD move · Mouse look · LMB shoot · RMB aim · Shift sprint · Space jump / handbrake · F enter/steal/exit car · E use / talk / buy (hold for safes) · R reload · Q (hold) weapon wheel · 1-9 weapons · Tab inventory · H medkit · M map · G siren · Esc pause</div>
 </div></div>
 
 <div id="start">
@@ -196,6 +243,8 @@ body.touch #prompt { bottom: auto; top: 26%; }
 <script src="src/weapons.js"></script>
 <script src="src/vehicles.js"></script>
 <script src="src/peds.js"></script>
+<script src="src/dialog.js"></script>
+<script src="src/rob.js"></script>
 <script src="src/player.js"></script>
 <script src="src/hud.js"></script>
 <script src="src/game.js"></script>
@@ -204,6 +253,8 @@ body.touch #prompt { bottom: auto; top: 26%; }
   const isTouch = ('ontouchstart' in window) && (navigator.maxTouchPoints > 0) && !window.matchMedia('(pointer: fine)').matches;
   if (isTouch || /[?&]touch/.test(location.search)) MC.input.setupTouch();
   if (/[?&]fps/.test(location.search)) document.body.classList.add('showfps');
+  document.getElementById('rotateOk').onclick = function () { document.getElementById('rotate').classList.add('dismissed'); };
+  document.body.classList.toggle('portrait', window.innerHeight > window.innerWidth);
   setTimeout(function () {
     try {
       MC.game.init();

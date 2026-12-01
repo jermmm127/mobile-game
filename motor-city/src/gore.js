@@ -105,7 +105,7 @@
   function removeGib(k) {
     const g = gibs[k];
     if (g.obj.parent) g.obj.parent.remove(g.obj);
-    if (!g.shared) g.obj.traverse((o) => { if (o.geometry && o.geometry !== G.meatGeo) o.geometry.dispose(); });
+    if (!g.shared) g.obj.traverse((o) => { if (o.geometry && o.geometry !== G.meatGeo && !o.userData.sharedGeo) o.geometry.dispose(); });
     gibs.splice(k, 1);
   }
   G.chunks = function (x, y, z, n, force, dx, dz) {
