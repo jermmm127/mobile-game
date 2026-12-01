@@ -556,6 +556,7 @@
       ensureFacing(ch.sign, out);
     }
     if (b.fireEscape && H > 9 && H < 40) fireEscape(ch, b, gh, H);
+    if (H > gh + 3) facadeDetail(ch, b, F, gh, H, trim);
     if (H > gh + 3) pilasters(ch, b, gh, H, trim);
   }
   // make sure the most recent quad faces outward (flip if needed)
@@ -572,6 +573,37 @@
       const sw = (p, q) => { const t0 = uv[p]; uv[p] = uv[q]; uv[q] = t0; };
       sw(b0, b0 + 2); sw(b0 + 6, b0 + 4);
     }
+  }
+  // extra facade detail on the street side: pilasters, window AC units, balconies, parapet
+  function facadeDetail(ch, b, F, gh, H, trim) {
+    const r = U.rng(Math.floor(b.x0 * 31 + b.z0 * 17));
+    const tower = b.style === 'tower';
+    const bay = 3.5, floors = Math.floor((H - gh) / 3.5);
+    const P = (u0, w0, u1, w1, y0, y1, c, skip) => { const q = F.rect(u0, w0, u1, w1); ch.plain.box(q[0], y0, q[1], q[2], y1, q[3], c, skip); };
+    if (!tower) {
+      for (let u = 0; u <= F.W + 0.01; u += Math.max(5, F.W / Math.max(1, Math.round(F.W / 7)))) P(u - 0.22, -0.18, u + 0.22, 0, gh, H, trim);
+      const balcony = r.chance(0.3) && floors <= 10;
+      for (let f = 0; f < floors; f++) {
+        const y = gh + f * 3.5;
+        if (balcony && f > 0 && f % 1 === 0) {
+          for (let u = 1.5; u + 2.6 < F.W - 1; u += 7) {
+            P(u, -1.1, u + 2.6, 0, y, y + 0.15, 0x6b6b6b, 0);
+            P(u, -1.12, u + 2.6, -1.06, y + 0.15, y + 1.05, 0x222222, 8);
+            P(u - 0.03, -1.1, u + 0.03, 0, y + 0.15, y + 1.05, 0x222222, 8); P(u + 2.57, -1.1, u + 2.63, 0, y + 0.15, y + 1.05, 0x222222, 8);
+          }
+        }
+        for (let u = bay / 2; u < F.W - 1; u += bay) {
+          if (r() < 0.07) { P(u - 0.35, -0.45, u + 0.35, 0, y + 0.55, y + 1.05, 0xd8d8d0); P(u - 0.3, -0.46, u + 0.3, -0.44, y + 0.6, y + 1.0, 0x9a9a92, 8); }
+          else if (r() < 0.04) P(u - 0.6, -0.05, u + 0.6, 0, y + 0.6, y + 2.6, r.pick([0x7a1f1f, 0x1f4a7a, 0x2a5a2a, 0xd4a017]), 0);
+        }
+      }
+    } else {
+      for (let f = 0; f < floors; f += 1) { const y = gh + f * 3.5 + 3.3; P(0, -0.12, F.W, 0, y, y + 0.2, 0xb8c4cc, 0); }
+    }
+    // parapet with coping
+    const top = H + 0.6;
+    P(0, 0, F.W, 0.3, top, top + 0.9, trim);
+    P(0, F.D - 0.3, F.W, F.D, top, top + 0.9, trim);
   }
   function pilasters(ch, b, gh, H, trim) {
     if (b.style === 'tower') {
@@ -657,7 +689,7 @@
         for (let k = 0; k < 10; k++) { const u = 0.5 + R() * (F.W - 1.5), w = 0.5 + R() * (F.D - 1.5); K.box(u, w, u + 0.3 + R(), w + 0.3 + R(), 0.3, 0.45, pk([0x5a4a3a, 0x3a3a3a, 0x6a6a5a]), false); }
       }
       const rr = F.rect(0, 0, F.W, F.D);
-      C.interiors.push({ x0: rr[0], z0: rr[1], x1: rr[2], z1: rr[3], name: opts.stash ? M.GANGS[opts.gang].name + ' stash house' : abandoned ? 'Abandoned house' : 'House', h: gh });
+      C.interiors.push({ x0: rr[0], z0: rr[1], x1: rr[2], z1: rr[3], name: opts.dream ? 'The Lake House' : opts.stash ? M.GANGS[opts.gang].name + ' stash house' : abandoned ? 'Abandoned house' : 'House', h: gh });
     } else {
       ch.plain.box(x0, 0, z0, x1, gh, z1, siding);
       M.addCol(x0, z0, x1, z1, 0, gh + 3);
@@ -1477,6 +1509,7 @@
       for (const m of ch.int) m.visible = vi;
     }
   };
+  C.house = (ch, x0, z0, x1, z1, door, opts) => house(ch, x0, z0, x1, z1, door, opts);
   C.interiorAt = function (x, z) {
     for (const r of C.interiors) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return r;
     return null;

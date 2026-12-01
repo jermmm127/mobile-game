@@ -82,11 +82,13 @@
     return { i, j };
   };
   M.districtAt = function (x, z) {
+    if (z < -45) return z < -400 ? 'Shelby Township' : 'M-53 North';
     if (z > M.H + M.RW / 2) return 'Riverwalk';
     const b = M.blockAt(U.clamp(x, 0, M.W - 1), U.clamp(z, 0, M.H - 1));
     return M.DISTRICTS[M.district(b.i, b.j)].name;
   };
   M.streetAt = function (x, z) {
+    if (z < -45) return z < -400 ? 'Hidden Lake Dr' : 'Van Dyke Fwy';
     const ri = U.clamp(Math.round(x / M.P), 0, M.NX), rj = U.clamp(Math.round(z / M.P), 0, M.NZ);
     const dx = Math.abs(x - M.X(ri)), dz = Math.abs(z - M.Z(rj));
     return dx < dz ? M.vNames[ri] : M.hNames[rj];

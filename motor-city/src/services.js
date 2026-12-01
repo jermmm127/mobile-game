@@ -66,9 +66,11 @@
       for (const c of MC.veh.cars) if (c.owned && !c.isPlayerCar) { const d = Math.hypot(c.x - pl.x, c.z - pl.z); if (d < 120 && d > 8) near.push({ p: { x: c.x, z: c.z, kind: 'owned', name: c.T.name, ...S.ICONS.owned }, d }); }
       near.sort((a, b) => a.d - b.d);
       near = near.slice(0, 4);
+      if (G.waypoint) { const d = Math.hypot(G.waypoint.x - pl.x, G.waypoint.z - pl.z); if (d < 8) G.waypoint = null; else near.unshift({ p: { x: G.waypoint.x, z: G.waypoint.z, kind: 'wp', name: 'Waypoint', icon: '📍', color: '#ff3355' }, d }); }
+      if (MC.story.marker) { const mk = MC.story.marker; near.unshift({ p: { x: mk.x, z: mk.z, kind: 'mission', name: mk.label || 'Mission', icon: '★', color: '#ffcc33' }, d: Math.hypot(mk.x - pl.x, mk.z - pl.z) }); }
       // pop-up for newly-close places
       for (const n of near) {
-        if (n.p.kind === 'buyer' || n.p.kind === 'owned' || n.d > 45) continue;
+        if (n.p.kind === 'buyer' || n.p.kind === 'owned' || n.p.kind === 'wp' || n.p.kind === 'mission' || n.d > 45) continue;
         const last = announced.get(n.p);
         if (last && G.time - last < 90) continue;
         announced.set(n.p, G.time);
@@ -136,7 +138,7 @@
       if (G.wantedCar === c) G.wantedCar = null;
       c.stolenSeen = 0;
     } });
-    if (!c.owned) ch.push({ text: T.police ? 'Register (can\'t register a police car)' : `Register this ${T.name} — $${reg.toLocaleString()}`, fn: () => { if (T.police) return; if (pay(reg)) { c.owned = true; c.stolen = false; MC.hud.big('REGISTERED', `${T.name} is now yours`, 2200); } } });
+    if (!c.owned) ch.push({ text: T.police ? 'Register (can\'t register a police car)' : `Register this ${T.name} — $${reg.toLocaleString()}`, fn: () => { if (T.police) return; if (pay(reg)) { c.owned = true; c.stolen = false; MC.hud.big('REGISTERED', `${T.name} is now yours`, 2200); MC.story.event('register', c); } } });
     if (!c.owned && !T.police) ch.push({ text: `Sell to the chop shop — $${sell.toLocaleString()}`, fn: () => { pl.exitCar(true); pl.cash += sell; MC.audio && MC.audio.cash(); MC.hud.toast(`Sold for $${sell.toLocaleString()}`, 1500); if (c.driver) c.driver.despawn(); c.remove(); } });
     ch.push({ text: c.tune > 1.11 ? 'Engine tune (maxed out)' : `Engine tune +8% — $${tune.toLocaleString()}`, fn: () => { if (c.tune > 1.11) return; if (pay(tune)) { c.tune += 0.08; MC.hud.toast('Engine tuned', 1200); } } });
     ch.push({ text: 'Leave', fn: null });
@@ -180,6 +182,7 @@
         return;
       }
       pl.items.drugs -= k; pl.cash += k * ped.price; ped.boughtT = G.time;
+      MC.story.event('sale', k);
       G.stats.deals = (G.stats.deals || 0) + 1;
       MC.audio && MC.audio.cash();
       D.say(ped, U.pick(['Good lookin\' out.', 'That\'s what I\'m talkin\' about.', 'Pleasure, man.']), 2);

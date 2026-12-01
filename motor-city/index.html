@@ -227,7 +227,8 @@ body, #hud, .panel, #dialogBox, .bubble, #prompt, #toast { font-family: var(--ui
 .navMark.edge i { animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { transform: scale(1.18); } }
 #navPop { position: fixed; left: calc(16px + var(--sl)); top: 34%; display: flex; flex-direction: column; gap: 6px; z-index: 4; pointer-events: none; }
-body.touch #navPop { top: auto; bottom: calc(150px + var(--sb)); left: calc(90px + var(--sl)); }
+body.touch #navPop { top: calc(128px + var(--st)); bottom: auto; left: auto; right: calc(14px + var(--sr)); align-items: flex-end; }
+body.touch #navPop .pop:nth-last-child(n+3) { display: none; }
 .pop { display: flex; align-items: center; gap: 10px; background: var(--glass); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid var(--line); border-radius: 30px; padding: 5px 14px 5px 5px; font: 700 14px var(--ui); animation: popin .35s ease-out; transition: opacity .5s, transform .5s; }
 .pop b { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 400; }
 .pop small { display: block; font: 600 11px var(--ui); opacity: .75; letter-spacing: .5px; }
@@ -274,6 +275,17 @@ body.touch #carCard.on { transform: none; }
 #start h1 { font-family: var(--disp); font-style: normal; letter-spacing: 6px; }
 #start .sub { font-family: var(--ui); }
 #play, .btn { font-family: var(--disp); letter-spacing: 2px; }
+
+#objective { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); max-width: min(680px, 70vw); text-align: center; font: 700 15px var(--ui); letter-spacing: .4px; background: var(--glass); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid var(--line); border-bottom: 3px solid #ffcc33; border-radius: 6px; padding: 7px 14px; display: none; }
+body.touch #objective { top: 44px; left: 56%; font-size: 12px; max-width: 46vw; padding: 5px 10px; }
+#cineHint { display: none; position: absolute; right: 18px; bottom: 9vh; font: 600 12px var(--ui); opacity: .6; z-index: 31; }
+body.cine::before, body.cine::after { content: ""; position: fixed; left: 0; right: 0; height: 9vh; background: #000; z-index: 30; }
+body.cine::before { top: 0; } body.cine::after { bottom: 0; }
+body.cine #topRight, body.cine #minimapWrap, body.cine #locWrap, body.cine #tbWrap, body.cine #objective, body.cine #xhair, body.cine #prompt, body.cine #navLayer, body.cine #navPop, body.cine #bPause, body.cine #carCard { visibility: hidden; }
+body.cine #cineHint { display: block; }
+body.cine #subtitle { bottom: 11vh; z-index: 31; font-size: 20px; max-width: 70%; }
+#newGame { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; padding: 8px 18px; font: 600 14px var(--ui); margin-top: 10px; cursor: pointer; display: none; }
+.storyTag { font: 600 14px var(--ui); letter-spacing: 3px; opacity: .8; margin: -14px 0 18px; color: #ffcc33; }
 </style>
 </head>
 <body>
@@ -305,6 +317,8 @@ body.touch #carCard.on { transform: none; }
   <div id="robBar"><span></span><div><i></i></div></div>
   <div id="cctv"></div>
   <div id="carCard"></div>
+  <div id="objective"></div>
+  <div id="cineHint">Tap / Enter to skip line · Esc to skip</div>
   <div id="deathScreen"><h1>FLATLINED</h1><p>Respawning at Receiving Hospital…</p></div>
 </div>
 
@@ -346,7 +360,9 @@ body.touch #carCard.on { transform: none; }
 <div id="start">
   <h1>MOTOR CITY</h1>
   <div class="sub">AN OPEN-WORLD CRIME SANDBOX</div>
+  <div class="storyTag">STORY: EIGHT MILE TO SHELBY</div>
   <button id="play" disabled>LOADING…</button>
+  <button id="newGame">New story (erase save)</button>
   <div id="loading">Building the city…</div>
   <div id="startKeys">PC: WASD · mouse · LMB shoot · RMB aim · F steal car · Q weapon wheel · Tab inventory · E buy · M map<br>Phone: left thumb moves, right thumb looks. Play in landscape.</div>
   <div class="warn">Contains extreme cartoon violence and gore.</div>
@@ -369,6 +385,8 @@ body.touch #carCard.on { transform: none; }
 <script src="src/services.js"></script>
 <script src="src/player.js"></script>
 <script src="src/hud.js"></script>
+<script src="src/shelby.js"></script>
+<script src="src/story.js"></script>
 <script src="src/game.js"></script>
 <script>
 (function () {
@@ -381,9 +399,11 @@ body.touch #carCard.on { transform: none; }
     try {
       MC.game.init();
       const b = document.getElementById('play');
-      b.disabled = false; b.textContent = 'PLAY';
+      b.disabled = false; b.textContent = MC.story.hasSave() ? 'CONTINUE' : 'PLAY';
+      if (MC.story.hasSave()) { const ng = document.getElementById('newGame'); ng.style.display = 'inline-block'; ng.onclick = function () { MC.story.newGame(); MC.player.cash = 600; location.reload(); }; }
       document.getElementById('loading').textContent = '';
       b.onclick = function () {
+        if (MC.input.touch) document.getElementById('touchLayer').addEventListener('touchstart', function () { if (MC.story.cutscene) MC.input.pressed.Enter = true; }, { passive: true });
         document.getElementById('start').style.display = 'none';
         MC.game.start();
         if (!MC.input.touch) { const c = document.getElementById('game'); c.requestPointerLock && c.requestPointerLock(); }

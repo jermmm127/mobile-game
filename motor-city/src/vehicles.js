@@ -92,7 +92,7 @@
       if (!this.turn) {
         if (ahead < 25) target = Math.min(target, M.turnType(L, this.next) === 'straight' ? this.cruise : 8);
         const stopAt = (d) => { target = Math.min(target, Math.max(0, (d - 0.8) * 1.1)); atLight = true; };
-        if (L.to.signal) {
+        if (L.to.signal && !this.flee) {
           const st = phase[L.axis];
           if (st === 'r' || (st === 'y' && ahead > this.v * 1.1 + 2)) { if (ahead > -0.5) stopAt(ahead); }
         }
@@ -383,7 +383,7 @@
     for (let k = V.cars.length - 1; k >= 0; k--) {
       const c = V.cars[k];
       const d = Math.hypot(c.x - px, c.z - pz);
-      if (c.isPlayerCar || c.owned) continue;
+      if (c.isPlayerCar || c.owned || c.storyCar) continue;
       if (c.mode === 'ai') ai++;
       const far = c.mode === 'ai' ? 230 : c.parkedSpot ? 260 : 200;
       const stuckLong = c.mode === 'ai' && c.stuckT > 14 && d > 50;

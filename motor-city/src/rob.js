@@ -98,6 +98,7 @@
     const had = R.footage.some((f) => f.site === site);
     R.footage = R.footage.filter((f) => f.site !== site);
     site.dvrDead = true;
+    MC.story.event('wipe', site);
     MC.hud.toast(had ? 'Footage destroyed — no evidence left' : shot ? 'Recorder destroyed' : 'Recorder wiped', 1800);
     MC.audio && MC.audio.click();
   }
@@ -171,6 +172,7 @@
     MC.game.dropCash(at[0], at[1], amt);
     if (site.kind === 'pawn') { pl.items.jewelry = (pl.items.jewelry || 0) + U.randi(2, 5); MC.hud.toast('Grabbed jewelry — sell it at another pawn shop', 2200); }
     site.robbedUntil = MC.game.time + 240;
+    MC.story.event('rob', site);
     MC.game.stats.robberies = (MC.game.stats.robberies || 0) + 1;
     record(site);
   }
@@ -243,15 +245,17 @@
         const n = U.randi(10, 22); pl.items.drugs = (pl.items.drugs || 0) + n;
         MC.game.dropCash(it.x, it.z, U.randi(300, 900));
         MC.hud.toast(`+${n} bags of product — sell them to street buyers`, 2400);
+        MC.story.event('stashTaken', s);
         return;
       }
-      if (it.kind === 'stash') pl.items.drugs = (pl.items.drugs || 0) + U.randi(3, 8);
+      if (it.kind === 'stash') { pl.items.drugs = (pl.items.drugs || 0) + U.randi(3, 8); MC.story.event('stashTaken', s); }
       const at = s.safe || s.vault;
       const amt = it.kind === 'vault' ? U.randi(6000, 14000) : it.kind === 'stash' ? U.randi(s.payout[0], s.payout[1]) : U.randi(400, 1200);
       MC.game.dropCash(at[0], at[1], amt);
       if (it.kind === 'stash') { for (const w of ['pistol', 'smg', 'rifle']) pl.inventory[w].reserve += MC.weapons.DEFS[w].mag; MC.hud.toast('Stash grabbed + ammo. The gang wants you dead.', 2200); }
       if (it.kind === 'vault') {
         MC.hud.big('VAULT CRACKED', '$' + amt.toLocaleString(), 2200);
+        MC.story.event('vault', s);
         // bank alarm goes off if any guard or teller is still alive to report it
         const witness = MC.peds.list.some((p) => p.site === s && !p.dead && (p.role === 'guard' || p.role === 'teller'));
         if (witness) { MC.game.crime(4, pl.x, pl.z, true); MC.hud.toast('Bank alarm triggered by staff!', 1800); }

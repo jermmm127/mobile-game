@@ -107,6 +107,7 @@
     c.mode = 'player'; c.isPlayerCar = true; c.sirenOn = false;
     if (!c.owned) c.stolen = true;
     MC.hud.carCard(c);
+    MC.story.event('carEnter', c);
     P.inCar = c;
     P.char.group.visible = false;
     P.camYaw = c.h;

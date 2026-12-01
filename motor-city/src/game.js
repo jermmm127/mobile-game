@@ -287,6 +287,7 @@
     G.prompt = '';
     if (pl.dead) return;
     const t = MC.input.touch;
+    if (MC.story.prompt) { G.prompt = (t ? 'USE' : 'E') + ' — ' + MC.story.prompt; return; }
     if (pl.inCar) { const ap = MC.svc.autoPrompt(); if (ap) { G.prompt = (t ? 'USE' : 'E') + ' — ' + ap; return; } if (pl.inCar.speed < 8) G.prompt = (t ? 'CAR' : 'F') + ' — exit vehicle'; return; }
     const h = MC.rob.nearestHold();
     if (h) { G.prompt = (t ? 'Hold USE' : 'Hold E') + ' — ' + h.label; return; }
@@ -421,6 +422,7 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     scene.add(sun); scene.add(sun.target);
     MC.city.build(scene);
+    MC.shelby.build(scene);
     makeSky(scene);
     MC.rob.init(scene);
     MC.dialog.init();
@@ -431,6 +433,7 @@
     MC.weapons.init(scene);
     MC.player.init(scene, camera);
     MC.hud.init();
+    MC.story.init(scene);
     MC.input.bindCanvas(canvas);
     // curbside parking along lanes
     const r = U.rng(4242);
@@ -484,6 +487,7 @@
 
   G.start = function () {
     G.running = true;
+    MC.story.begin();
     MC.audio.unlock();
     last = performance.now();
     requestAnimationFrame(loop);
@@ -519,7 +523,8 @@
     const phase = M.signalPhase(G.time);
     MC.city.updateSignals(phase);
     W.rebuild();
-    pl.update(dt, G.time);
+    if (MC.story.cutscene) { I.lookX = I.lookY = 0; MC.story.updateCutscene(dt, camera); }
+    else { MC.story.update(dt); pl.update(dt, G.time); }
     // cars
     for (let k = MC.veh.cars.length - 1; k >= 0; k--) {
       const c = MC.veh.cars[k];
@@ -544,11 +549,13 @@
     const fl = Math.hypot(cf.x, cf.z) || 1;
     MC.veh.traffic(dt, pl.x, pl.z, cf.x / fl, cf.z / fl, G.maxCars);
     MC.peds.manage(dt, pl.x, pl.z, cf.x / fl, cf.z / fl, G.maxPeds);
+    G.saveT = (G.saveT || 0) + dt; if (G.saveT > 20) { G.saveT = 0; MC.story.save(); }
     cullT -= dt;
     if (cullT <= 0) { cullT = 0.25; MC.city.cull(pl.x, pl.z, G.far); }
     daylight(dt);
     updatePrompt();
     MC.hud.update(dt);
+    const ob = document.getElementById('objective'); const ol = MC.story.missionLabel || ''; if (ob._t !== ol) { ob._t = ol; ob.textContent = ol; ob.style.display = ol ? 'block' : 'none'; }
     renderer.render(scene, camera);
   }
 })();
