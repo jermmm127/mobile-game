@@ -1,0 +1,336 @@
+'use strict';
+// Pedestrians, drivers, shopkeepers, gang members and cops.
+(function () {
+  const U = MC.U, M = MC.map;
+  const PD = (MC.peds = { list: [] });
+  const tmpV = new THREE.Vector3();
+
+  class Ped {
+    constructor(o) {
+      o = o || {};
+      this.role = o.role || 'walker';
+      const cop = this.role === 'cop' || o.cop;
+      const copts = cop ? { cop: true, shirt: 0x1a2a4a, pants: 0x14203a, longSleeve: true, shoes: 0x111111 } : {};
+      if (this.role === 'gang') Object.assign(copts, { shirt: U.pick([0x7a1a1a, 0x1a1a1a, 0x1a3a7a]), pants: 0x1a1a1a, jacket: U.chance(0.5) ? 0x222222 : undefined });
+      if (this.role === 'nurse') Object.assign(copts, { shirt: 0x6ab0c8, pants: 0x6ab0c8 });
+      if (o.charOpts) Object.assign(copts, o.charOpts);
+      this.char = new MC.Char(copts);
+      this.x = o.x || 0; this.z = o.z || 0; this.h = o.h || 0; this.y = M.groundH(this.x, this.z);
+      this.speed = 0;
+      this.walkSpeed = U.rand(1.15, 1.65);
+      this.state = o.state || 'walk';
+      this.home = o.home || null;
+      this.cop = cop;
+      this.armed = o.armed || (cop ? 'pistol' : this.role === 'gang' ? U.pick(['pistol', 'pistol', 'smg']) : U.chance(0.07) ? 'pistol' : null);
+      this.brave = cop || this.role === 'gang' || U.chance(0.12);
+      this.ox = U.rand(-1.1, 1.1); this.oz = U.rand(-1.1, 1.1);
+      this.target = -1; this.prev = -1;
+      this.fireT = U.rand(0.5, 1.5); this.stateT = 0; this.stuckT = 0; this.lastX = this.x; this.lastZ = this.z;
+      this.inCar = null; this.bailT = 0; this.cash = U.randi(5, 80) + (this.role === 'gang' ? 120 : 0);
+      this.aimT = 0;
+      if (this.armed && (cop || this.role === 'gang')) this.char.setWeapon(MC.makeGunMesh(this.armed));
+      MC.scene.add(this.char.group);
+      this.sync();
+      PD.list.push(this);
+    }
+    get dead() { return this.char.dead; }
+    sync() {
+      const g = this.char.group;
+      g.position.set(this.x, this.y, this.z);
+      g.rotation.y = this.h;
+    }
+    despawn() {
+      this.char.dispose();
+      const k = PD.list.indexOf(this);
+      if (k >= 0) PD.list.splice(k, 1);
+      this.removed = true;
+      if (this.shop) this.shop.ped = null;
+    }
+    exitCar(x, z) {
+      this.inCar = null;
+      this.x = x; this.z = z; this.y = M.groundH(x, z);
+      this.char.group.visible = true;
+      const r = M.pushOut(this.x, this.z, 0.35, this.y + 0.3, this.y + 1.8);
+      this.x = r.x; this.z = r.z;
+      const pl = MC.player;
+      if (this.brave && !this.cop) { this.state = 'fight'; this.angry = true; }
+      else if (!this.cop) this.panic(pl.x, pl.z, 12);
+      this.sync();
+    }
+    panic(tx, tz, t) {
+      if (this.dead || this.inCar) return;
+      if (this.state === 'idle' && this.role !== 'resident' && !this.armed) { this.state = 'cower'; this.stateT = t || 8; return; }
+      if (this.armed && this.brave) { this.state = 'fight'; return; }
+      if (U.chance(0.18) && this.state !== 'flee') { this.state = 'cower'; this.stateT = U.rand(3, 7); return; }
+      this.state = 'flee'; this.threatX = tx; this.threatZ = tz; this.stateT = t || U.rand(8, 14);
+      if (Math.random() < 0.3) MC.audio && MC.audio.scream(this.x, this.z);
+    }
+    hurt(dmg, part, dx, dz, weapon, attacker) {
+      if (this.removed) return;
+      const c = this.char;
+      if (this.inCar) return;
+      const mult = part === 'head' ? 4 : part === 'torso' ? 1 : 0.7;
+      const d = dmg * mult;
+      c.hp -= d;
+      // dismemberment
+      const W = weapon || {};
+      if (part && part !== 'torso' && c.hasPart(part)) {
+        c.partHP[part] -= dmg * (W.dismember || 1);
+        if (c.partHP[part] <= 0) {
+          const explodeIt = part === 'head' ? (W.headPop || dmg >= 60) : dmg >= 70 && Math.random() < 0.5;
+          c.detach(part, dx * U.rand(3, 7), U.rand(2, 5), dz * U.rand(3, 7), explodeIt);
+          if (part === 'head') c.hp = -1;
+          if (part === 'legL' || part === 'legR') c.hp -= 40;
+        }
+      } else if (part === 'torso' && W.gib && dmg * (W.dismember || 1) > 50 && Math.random() < 0.35) {
+        const lim = U.pick(['armL', 'armR', 'legL', 'legR']);
+        c.detach(lim, dx * 6, 3, dz * 6, false);
+      }
+      if (c.hp <= 0 && !c.dead) this.kill(dx, dz, W.knock || 2, part, false, attacker);
+      else if (!c.dead) {
+        if (attacker === MC.player) { this.angry = true; }
+        if (this.armed || (this.brave && !this.cop && attacker === MC.player && U.chance(0.4))) this.state = 'fight';
+        else this.panic(attacker ? attacker.x : this.x, attacker ? attacker.z : this.z);
+      }
+    }
+    kill(dx, dz, force, part, silent, attacker) {
+      if (this.char.dead) return;
+      this.char.die(dx, dz, force);
+      this.state = 'dead';
+      this.deadT = 0;
+      if (!silent && (attacker === MC.player || attacker === undefined)) MC.game.onKill(this);
+      if (this.cash > 0 && !silent) MC.game.dropCash(this.x, this.z, this.cash);
+      this.cash = 0;
+      // witnesses panic
+      for (const p of PD.list) if (p !== this && !p.dead && Math.hypot(p.x - this.x, p.z - this.z) < 30) p.panic(this.x, this.z);
+    }
+    // ---- movement helpers ----
+    moveToward(tx, tz, spd, dt) {
+      const dx = tx - this.x, dz = tz - this.z, d = Math.hypot(dx, dz);
+      if (d < 0.05) { this.speed = 0; return d; }
+      const th = Math.atan2(dx, dz);
+      this.h += U.clamp(U.angDiff(this.h, th), -dt * 8, dt * 8);
+      const step = Math.min(d, spd * dt);
+      this.x += Math.sin(this.h) * step; this.z += Math.cos(this.h) * step;
+      this.speed = spd;
+      return d;
+    }
+    collide() {
+      const r = M.pushOut(this.x, this.z, 0.32, this.y + 0.35, this.y + 1.8);
+      this.x = r.x; this.z = r.z;
+      return r.hit;
+    }
+    pickNext() {
+      const n = M.pnodes[this.target];
+      let opts = n.n.filter((l) => l.id !== this.prev);
+      if (!opts.length) opts = n.n;
+      const l = U.pick(opts);
+      this.prev = this.target;
+      this.target = l.id;
+      this.cross = l.cross;
+    }
+    update(dt, time, phase) {
+      if (this.removed) return;
+      const c = this.char;
+      if (this.inCar) {
+        const car = this.inCar;
+        this.x = car.x; this.z = car.z;
+        if (this.bailT > 0) {
+          this.bailT -= dt;
+          if (this.bailT <= 0 && car.speed < 2) car.ejectDriver();
+        }
+        return;
+      }
+      if (c.dead) {
+        this.y = MC.gore.groundY(this.x, this.z) - 0.02;
+        c.updateDead(dt, this.y);
+        this.x = c.group.position.x; this.z = c.group.position.z;
+        this.deadT += dt;
+        return;
+      }
+      this.y = U.lerp(this.y, MC.city.interiorAt(this.x, this.z) ? 0.17 : M.groundH(this.x, this.z), Math.min(1, dt * 12));
+      const pl = MC.player;
+      let aim = 0;
+      this.speed = 0;
+      switch (this.state) {
+        case 'walk': {
+          if (this.target < 0) { this.target = M.nearestPNode(this.x, this.z); }
+          const n = M.pnodes[this.target];
+          const d = this.moveToward(n.x + this.ox, n.z + this.oz, this.walkSpeed, dt);
+          if (d < 0.5) {
+            this.pickNext();
+            if (this.cross && phase[this.cross] !== 'g') { this.state = 'wait'; }
+          }
+          break;
+        }
+        case 'wait': {
+          if (!this.cross || phase[this.cross] === 'g') this.state = 'walk';
+          break;
+        }
+        case 'flee': {
+          this.stateT -= dt;
+          const ax = this.x - this.threatX, az = this.z - this.threatZ, l = Math.hypot(ax, az) || 1;
+          this.moveToward(this.x + (ax / l) * 5, this.z + (az / l) * 5, 5.6, dt);
+          if (this.stateT <= 0) { this.state = 'walk'; this.target = M.nearestPNode(this.x, this.z); }
+          break;
+        }
+        case 'cower': {
+          this.stateT -= dt;
+          c.parts.armL.rotation.x = -2.8; c.parts.armR.rotation.x = -2.8;
+          if (this.stateT <= 0) { this.state = this.home ? 'idle' : 'flee'; this.stateT = 6; this.threatX = pl.x; this.threatZ = pl.z; }
+          break;
+        }
+        case 'idle': {
+          if (this.home) {
+            const d = Math.hypot(this.home.x - this.x, this.home.z - this.z);
+            if (d > 0.4) this.moveToward(this.home.x, this.home.z, 1.2, dt);
+            else this.h += U.angDiff(this.h, this.home.h) * Math.min(1, dt * 4);
+          }
+          break;
+        }
+        case 'fight': {
+          const tx = pl.inCar ? pl.inCar.x : pl.x, tz = pl.inCar ? pl.inCar.z : pl.z;
+          const d = Math.hypot(tx - this.x, tz - this.z);
+          if (pl.dead) { this.state = this.home ? 'idle' : 'walk'; break; }
+          if (this.armed) {
+            const los = this.los(tx, tz, d);
+            if (d > 14 || !los) this.moveToward(tx, tz, this.cop ? 4.6 : 4.2, dt);
+            else { this.h += U.clamp(U.angDiff(this.h, Math.atan2(tx - this.x, tz - this.z)), -dt * 6, dt * 6); }
+            aim = this.armed === 'pistol' ? 1 : 2;
+            this.fireT -= dt;
+            if (this.fireT <= 0 && los && d < 40) {
+              this.fireT = this.armed === 'smg' ? U.rand(0.12, 0.2) : U.rand(0.55, 1.1);
+              if (this.armed === 'smg' && Math.random() < 0.15) this.fireT = 1.2;
+              this.shoot(tx, tz, d);
+            }
+          } else {
+            // melee
+            if (d > 1.2) this.moveToward(tx, tz, 4.8, dt);
+            else {
+              this.h += U.angDiff(this.h, Math.atan2(tx - this.x, tz - this.z)) * Math.min(1, dt * 8);
+              this.fireT -= dt;
+              if (this.fireT <= 0) {
+                this.fireT = 0.8;
+                c.parts.armR.rotation.x = -1.7;
+                if (!pl.inCar) pl.hurt(U.rand(6, 11), this);
+                MC.audio && MC.audio.punch(this.x, this.z);
+              }
+            }
+            if (d > 45) { this.state = 'walk'; this.target = M.nearestPNode(this.x, this.z); }
+          }
+          if (!this.cop && d > 70) { this.state = 'walk'; this.target = M.nearestPNode(this.x, this.z); }
+          break;
+        }
+      }
+      // separation from player
+      if (!pl.inCar) {
+        const dx = this.x - pl.x, dz = this.z - pl.z, d = Math.hypot(dx, dz);
+        if (d < 0.65 && d > 1e-3) { this.x = pl.x + (dx / d) * 0.65; this.z = pl.z + (dz / d) * 0.65; }
+      }
+      const hit = this.collide();
+      // stuck detection
+      this.stateT2 = (this.stateT2 || 0) + dt;
+      if (this.stateT2 > 3) {
+        const moved = Math.hypot(this.x - this.lastX, this.z - this.lastZ);
+        if (moved < 0.6 && (this.state === 'walk' || this.state === 'flee')) {
+          this.stuckN = (this.stuckN || 0) + 1;
+          if (this.state === 'walk') { this.target = M.nearestPNode(this.x + U.rand(-30, 30), this.z + U.rand(-30, 30)); this.prev = -1; }
+          else { this.threatX = this.x + U.rand(-5, 5); this.threatZ = this.z + U.rand(-5, 5); }
+          if (this.stuckN > 3) this.wantRespawn = true;
+        } else this.stuckN = 0;
+        this.lastX = this.x; this.lastZ = this.z; this.stateT2 = 0;
+      }
+      void hit;
+      this.sync();
+      c.animate(dt, this.speed, aim, 0);
+      if (this.state === 'cower') { c.parts.armL.rotation.x = -2.8; c.parts.armR.rotation.x = -2.8; }
+    }
+    los(tx, tz, d) {
+      const dx = (tx - this.x) / d, dz = (tz - this.z) / d;
+      const hit = M.rayCols(this.x, this.y + 1.5, this.z, dx, 0, dz, d - 0.5);
+      return !hit;
+    }
+    shoot(tx, tz, d) {
+      const pl = MC.player;
+      const W = MC.weapons.DEFS[this.armed] || MC.weapons.DEFS.pistol;
+      const mx = this.x + Math.sin(this.h) * 0.6, mz = this.z + Math.cos(this.h) * 0.6, my = this.y + 1.45;
+      let acc = U.clamp(0.85 - d / 50, 0.12, 0.75);
+      if (pl.speed > 3) acc *= 0.7;
+      if (pl.inCar) acc *= 0.75;
+      const hit = Math.random() < acc;
+      const ty = (pl.inCar ? 1.0 : pl.y + 1.2) + (hit ? 0 : U.rand(-0.8, 1.2));
+      const ex = tx + (hit ? 0 : U.rand(-1.5, 1.5)), ez = tz + (hit ? 0 : U.rand(-1.5, 1.5));
+      MC.weapons.tracer(mx, my, mz, ex, ty, ez);
+      MC.weapons.flash(mx, my, mz);
+      MC.audio && MC.audio.gun(W.sound || 'pistol', this.x, this.z);
+      if (hit) {
+        const dmg = W.npcDamage || 10;
+        if (pl.inCar) { pl.inCar.damage(dmg * 0.8); if (Math.random() < 0.3) pl.hurt(dmg * 0.6, this); }
+        else pl.hurt(dmg, this);
+      }
+    }
+  }
+  PD.Ped = Ped;
+
+  PD.spawnDriver = function (car) {
+    const p = new Ped({ role: car.type === 'police' ? 'cop' : 'driver', state: 'walk' });
+    p.inCar = car;
+    p.char.group.visible = false;
+    p.x = car.x; p.z = car.z;
+    return p;
+  };
+
+  // ------------------------------------------------------------------ manager
+  PD.manage = function (dt, px, pz, camFx, camFz, maxPeds) {
+    let walkers = 0, dead = 0;
+    for (let k = PD.list.length - 1; k >= 0; k--) {
+      const p = PD.list[k];
+      if (p.inCar) { if (p.inCar.removed) p.despawn(); continue; }
+      const d = Math.hypot(p.x - px, p.z - pz);
+      if (p.dead) {
+        dead++;
+        if (d > 130 || (p.deadT > 120 && d > 30)) p.despawn();
+        continue;
+      }
+      if (p.home) { if (d > 110) p.despawn(); continue; }
+      if (p.role === 'cop' && MC.game.wanted > 0 && d < 260) continue;
+      if (d > 170 || (p.wantRespawn && d > 35)) { p.despawn(); continue; }
+      walkers++;
+    }
+    // trim corpses
+    if (dead > 26) {
+      const corpses = PD.list.filter((p) => p.dead).sort((a, b) => b.deadT - a.deadT);
+      for (let k = 0; k < dead - 26; k++) corpses[k].despawn();
+    }
+    let tries = 5;
+    while (walkers < maxPeds && tries-- > 0) {
+      const id = Math.floor(Math.random() * M.pnodes.length);
+      const n = M.pnodes[id];
+      const d = Math.hypot(n.x - px, n.z - pz);
+      if (d < 35 || d > 140) continue;
+      const vis = ((n.x - px) * camFx + (n.z - pz) * camFz) / d;
+      if (vis > 0.6 && d < 70) continue;
+      const blk = M.blockAt(n.x, n.z);
+      const dist = blk ? M.district(blk.i, blk.j) : '';
+      const gangy = dist === 'eastside' || dist === 'westside';
+      const role = gangy && U.chance(0.12) ? 'gang' : 'walker';
+      const p = new Ped({ role, x: n.x + U.rand(-1, 1), z: n.z + U.rand(-1, 1) });
+      p.target = id; p.pickNext();
+      walkers++;
+    }
+    // shopkeepers / residents
+    for (const s of MC.city.shops) {
+      if (s.ped) continue;
+      const d = Math.hypot(s.x - px, s.z - pz);
+      if (d < 70 && d > 8) {
+        const p = new Ped({ role: s.role, state: 'idle', home: s, x: s.x, z: s.z, h: s.h, cop: s.cop, armed: s.armed ? 'shotgun' : s.cop ? 'pistol' : null });
+        if (s.armed) { p.brave = true; p.char.setWeapon(MC.makeGunMesh('shotgun')); }
+        p.shop = s; s.ped = p;
+      }
+    }
+  };
+  PD.alertAll = function (x, z, r) {
+    for (const p of PD.list) if (!p.dead && !p.inCar && Math.hypot(p.x - x, p.z - z) < r) p.panic(x, z);
+  };
+  void tmpV;
+})();
