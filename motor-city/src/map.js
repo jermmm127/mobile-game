@@ -49,6 +49,8 @@
     '7,6': 'museum', '6,8': 'hospital', '5,10': 'police', '3,11': 'gunshop', '11,4': 'gunshop', '9,6': 'gunshop',
     '6,12': 'casino', '1,1': 'gunshop', '12,13': 'warehouses',
     '8,11': 'bank', '8,6': 'bank', '7,3': 'bank',
+    '4,9': 'autoshop', '11,6': 'autoshop', '2,3': 'autoshop', '12,1': 'autoshop',
+    '11,5': 'compound', '1,5': 'compound', '0,12': 'compound',
     '3,6': 'gas', '10,3': 'gas', '4,1': 'gas', '12,6': 'gas', '1,7': 'gas', '13,2': 'gas', '9,1': 'gas',
   };
   // gang territories
@@ -66,6 +68,7 @@
   };
   M.gangAtPos = function (x, z) { const b = M.blockAt(x, z); return b ? M.gangAt(b.i, b.j) : null; };
   M.HOSPITAL_SPAWN = { x: M.X(6) + 50, z: M.Z(8) + M.P - M.RW / 2 - 2 };
+  M.POLICE_SPAWN = { x: M.X(5) + 50, z: M.Z(10) + M.P - M.RW / 2 - 2 };
 
   M.isRoad = function (x, z) {
     if (x < -M.RW / 2 || x > M.W + M.RW / 2 || z < -M.RW / 2 || z > M.H + M.RW / 2) return false;

@@ -182,6 +182,7 @@
     MC.audio && MC.audio.gun(def.sound, pl.x, pl.z, true);
     MC.peds.alertAll(pl.x, pl.z, 45);
     MC.game.crime(0.15, pl.x, pl.z);
+    if (MC.peds.list.some((q) => q.cop && !q.dead && !q.inCar && Math.hypot(q.x - pl.x, q.z - pl.z) < 45)) { MC.game.lethal = true; MC.game.crime(1, pl.x, pl.z, true); }
     W.shake(def.recoil * 3);
     return hitFlesh;
   };

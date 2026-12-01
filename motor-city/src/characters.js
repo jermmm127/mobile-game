@@ -219,7 +219,7 @@
       if (att('head')) p.head.rotation.x = aim && aim !== 3 ? -pt * 0.5 : 0;
       const bob = moving ? Math.abs(Math.cos(this.phase)) * 0.045 * Math.min(1, speed / 3) : Math.sin(this.phase * 0.3 + performance.now() * 0.002) * 0.004;
       p.torso.position.y = 0.95 + bob;
-      if (att('head')) p.head.position.y = 1.58 + bob;
+      if (att('head')) { p.head.position.y = 1.58 + bob; p.head.position.z = 0; }
     }
     // ----- death -----
     die(dirX, dirZ, force) {
@@ -288,15 +288,26 @@
       const stump = new THREE.Mesh(G.stumpGeo, G.stumpMat);
       stump.position.copy(p.userData.socket);
       stump.scale.setScalar(name === 'torso' ? 2 : 0.8);
+      const bone = new THREE.Mesh(G.boneGeo, G.boneMat);
+      bone.position.y = name === 'head' ? 0.05 : -0.04; stump.add(bone);
       this.group.add(stump);
+      // ragged end on the severed part too
+      const end = new THREE.Mesh(G.stumpGeo, G.stumpMat); end.scale.setScalar(0.75); end.userData.sharedGeo = true;
+      const bone2 = new THREE.Mesh(G.boneGeo, G.boneMat); bone2.position.y = 0.05; bone2.userData.sharedGeo = true; end.add(bone2);
+      p.add(end);
       const socket = p.userData.socket.clone();
       const grp = this.group;
       G.emitter((out) => (grp.parent ? grp.localToWorld(out.copy(socket)) : null), 0, name === 'head' ? 1 : 0.5, 0, 3.5, 70);
-      G.burst(wp.x, wp.y, wp.z, vx * 0.1, 0.6, vz * 0.1, 40, 5, 1.4, 0);
+      G.burst(wp.x, wp.y, wp.z, vx * 0.1, 0.6, vz * 0.1, 55, 5.5, 1.5, 0);
+      G.chunks(wp.x, wp.y, wp.z, 3, 3, vx * 0.04, vz * 0.04);
       if (name === 'armR') this.weaponMesh = null;
       if (explodeIt) {
-        G.chunks(wp.x, wp.y, wp.z, name === 'head' ? 14 : 10, 6, vx * 0.05, vz * 0.05);
-        G.burst(wp.x, wp.y, wp.z, 0, 0.5, 0, 90, 7, 2.2, 0);
+        G.chunks(wp.x, wp.y, wp.z, name === 'head' ? 20 : 16, 7, vx * 0.05, vz * 0.05);
+        G.burst(wp.x, wp.y, wp.z, vx * 0.05, 0.5, vz * 0.05, 140, 8, 2.4, 0);
+        G.mist(wp.x, wp.y, wp.z);
+        const wc = MC.map.rayCols(wp.x, wp.y, wp.z, vx / (Math.hypot(vx, vz) || 1), 0, vz / (Math.hypot(vx, vz) || 1), 4);
+        if (wc) G.wallDecal(wp.x + (vx / (Math.hypot(vx, vz) || 1)) * wc.t, wp.y, wp.z + (vz / (Math.hypot(vx, vz) || 1)) * wc.t, wc.nx, wc.nz, 1.8);
+        G.decal(wp.x + vx * 0.1, wp.z + vz * 0.1, 1.6);
         p.traverse((o) => o.geometry && o.geometry.dispose());
         if (name === 'torso') this.torsoGone = true;
         return true;
@@ -315,6 +326,19 @@
       MC.gore.decal(tp.x, tp.z, 3.5);
       this.detach('torso', dirX * f * 0.6 + U.rand(-3, 3), U.rand(4, 8), dirZ * f * 0.6 + U.rand(-3, 3), Math.random() < 0.5);
       this.torsoGone = true;
+    }
+    wound(part, point, force) {
+      const p = this.parts[part];
+      if (!p || p.parent !== this.group || (this.wounds || 0) > 14) return;
+      this.wounds = (this.wounds || 0) + 1;
+      const G = MC.gore;
+      const w = new THREE.Mesh(G.woundGeo, G.woundMat);
+      w.userData.sharedGeo = true;
+      const lp = p.worldToLocal(point.clone());
+      w.position.copy(lp);
+      w.scale.set(1, 1, 0.5).multiplyScalar(U.clamp(0.03 + force / 2500, 0.03, 0.08));
+      p.add(w);
+      if (force > 20) G.emitter((out) => (w.parent && this.group.parent ? w.getWorldPosition(out) : null), 0, -0.3, 0, 1.2 + force / 80, 18);
     }
     hasPart(n) { const p = this.parts[n]; return p && p.parent === this.group; }
     dispose() {

@@ -293,7 +293,7 @@ window.MC = window.MC || {};
     return tex(c, true);
   };
   U.SIGNS = ['LIQUOR', 'CONEY ISLAND', 'BAR', 'MOTOR CITY ARMS', 'PIZZA', 'PAWN', 'HOTEL', 'MARKET',
-    'COFFEE', 'DINER', 'POLICE', 'HOSPITAL', 'GAS & GO', 'CASINO', 'MUSEUM', 'BBQ', 'FIRST MOTOR BANK', 'TATTOO', 'NAILS', 'TACOS'];
+    'COFFEE', 'DINER', 'POLICE', 'HOSPITAL', 'GAS & GO', 'CASINO', 'MUSEUM', 'BBQ', 'FIRST MOTOR BANK', 'TATTOO', 'AUTO BODY', 'TACOS'];
   U.signTexture = function () {
     const c = canvas(1024, 640), x = c.getContext('2d');
     const cols = ['#ff4d6d', '#ffd166', '#06d6a0', '#ff8c42', '#ef476f', '#ffd166', '#c77dff', '#90e0ef',

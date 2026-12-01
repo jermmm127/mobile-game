@@ -40,8 +40,14 @@
     holes = mk(new THREE.PlaneGeometry(1, 1), hole, 300, 0xffffff);
     G.meatGeo = new THREE.BoxGeometry(0.13, 0.11, 0.12);
     G.meatMats = [new THREE.MeshLambertMaterial({ color: 0x8a0c0c }), new THREE.MeshLambertMaterial({ color: 0x5a0606 }), new THREE.MeshLambertMaterial({ color: 0xd8c8b0 })];
-    G.stumpGeo = new THREE.BoxGeometry(0.15, 0.06, 0.15);
-    G.stumpMat = new THREE.MeshLambertMaterial({ color: 0x9a0c0c });
+    G.stumpGeo = new THREE.CylinderGeometry(0.075, 0.085, 0.07, 9);
+    G.stumpMat = new THREE.MeshPhongMaterial({ color: 0x8a0a0a, shininess: 60, specular: 0x552222 });
+    G.boneGeo = new THREE.CylinderGeometry(0.022, 0.026, 0.09, 7);
+    G.boneMat = new THREE.MeshLambertMaterial({ color: 0xeee6d2 });
+    G.woundGeo = new THREE.SphereGeometry(1, 8, 6);
+    G.woundMat = new THREE.MeshPhongMaterial({ color: 0x5a0303, shininess: 80, specular: 0x441111 });
+    G.organGeo = new THREE.SphereGeometry(0.08, 7, 5);
+    G.meatMats.push(new THREE.MeshPhongMaterial({ color: 0xc0505a, shininess: 70, specular: 0x442222 }), new THREE.MeshPhongMaterial({ color: 0x9a1c2a, shininess: 70, specular: 0x442222 }));
   };
 
   // kind: 0 blood, 1 dust, 2 spark, 3 dark blood
@@ -111,15 +117,21 @@
   G.chunks = function (x, y, z, n, force, dx, dz) {
     n = Math.round(n * G.level);
     for (let k = 0; k < n; k++) {
-      const m = new THREE.Mesh(G.meatGeo, G.meatMats[k % 7 === 0 ? 2 : k % 2]);
+      const kind = k % 7 === 0 ? 'bone' : k % 4 === 1 ? 'organ' : 'meat';
+      const m = kind === 'bone' ? new THREE.Mesh(G.boneGeo, G.boneMat) : kind === 'organ' ? new THREE.Mesh(G.organGeo, G.meatMats[3 + (k % 2)]) : new THREE.Mesh(G.meatGeo, G.meatMats[k % 2]);
       const s = 0.6 + Math.random() * 1.2;
       m.scale.set(s, s * (0.6 + Math.random()), s);
+      if (kind === 'bone') m.scale.set(1.3, 2 + Math.random(), 1.3);
       m.position.set(x + (Math.random() - 0.5) * 0.3, y + (Math.random() - 0.5) * 0.3, z + (Math.random() - 0.5) * 0.3);
       scene.add(m);
       const f = force * (0.4 + Math.random());
       gibs.push({ obj: m, vx: (dx || 0) * f * 0.6 + (Math.random() - 0.5) * f, vy: Math.random() * f * 0.9 + 1, vz: (dz || 0) * f * 0.6 + (Math.random() - 0.5) * f, avx: Math.random() * 12, avy: Math.random() * 12, avz: Math.random() * 12, bleed: 0.4, life: 40, rest: false, r: 0.06, shared: true });
     }
-    while (gibs.length > 110) removeGib(0);
+    while (gibs.length > 130) removeGib(0);
+  };
+  // fine red mist (bigger, faster, short-lived)
+  G.mist = function (x, y, z) {
+    for (let k = 0; k < 40; k++) G.burst(x, y, z, (Math.random() - 0.5) * 2, Math.random() * 1.2, (Math.random() - 0.5) * 2, 1, 6, 0.4, 3);
   };
   G.emitter = function (getPos, dirX, dirY, dirZ, life, rate) {
     emitters.push({ getPos, dx: dirX, dy: dirY, dz: dirZ, life, rate: rate || 60, acc: 0 });

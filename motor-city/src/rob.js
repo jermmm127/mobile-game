@@ -5,7 +5,7 @@
   const R = (MC.rob = { active: null, footage: [], hold: null, gangHot: {}, aimT: 0 });
   let camBody, camLed, scene;
   const dummy = new THREE.Object3D();
-  const HOLD_KINDS = { safe: 7, vault: 16, stash: 5, dvr: 2.5 };
+  const HOLD_KINDS = { safe: 7, vault: 16, stash: 5, dvr: 2.5, drugs: 4 };
   const HEAT = { store: 3, gas: 3, pawn: 4, bank: 7, stash: 0 };
   R.isHold = (k) => k in HOLD_KINDS;
 
@@ -229,16 +229,23 @@
       if (it.kind !== 'dvr') {
         record(s);
         if (it.kind === 'vault') for (const p of MC.peds.list) if (p.site === s && p.role === 'guard' && !p.dead) p.state = 'fight';
-        if (it.kind === 'stash') R.gangHot[s.gang] = 140;
+        if (it.kind === 'stash' || it.kind === 'drugs') R.gangHot[s.gang] = 150;
       }
     }
     R.hold.t += dt;
     const dur = HOLD_KINDS[it.kind];
-    MC.hud.progress(R.hold.t / dur, it.kind === 'dvr' ? 'Wiping the footage…' : it.kind === 'vault' ? 'Drilling the vault…' : it.kind === 'stash' ? 'Bagging the stash…' : 'Cracking the safe…');
+    MC.hud.progress(R.hold.t / dur, it.kind === 'drugs' ? 'Bagging up product…' : it.kind === 'dvr' ? 'Wiping the footage…' : it.kind === 'vault' ? 'Drilling the vault…' : it.kind === 'stash' ? 'Bagging the stash…' : 'Cracking the safe…');
     if (R.hold.t >= dur) {
       R.hold = null;
       if (it.kind === 'dvr') { wipe(s, false); return; }
       s.safeUntil = MC.game.time + 300;
+      if (it.kind === 'drugs') {
+        const n = U.randi(10, 22); pl.items.drugs = (pl.items.drugs || 0) + n;
+        MC.game.dropCash(it.x, it.z, U.randi(300, 900));
+        MC.hud.toast(`+${n} bags of product — sell them to street buyers`, 2400);
+        return;
+      }
+      if (it.kind === 'stash') pl.items.drugs = (pl.items.drugs || 0) + U.randi(3, 8);
       const at = s.safe || s.vault;
       const amt = it.kind === 'vault' ? U.randi(6000, 14000) : it.kind === 'stash' ? U.randi(s.payout[0], s.payout[1]) : U.randi(400, 1200);
       MC.game.dropCash(at[0], at[1], amt);
