@@ -253,6 +253,7 @@
       return;
     }
     if (MC.rob.isHold(it.kind)) return;
+    if (MC.life && MC.life.interact(it)) return;
     if (it.site && (it.kind === 'snack' || it.kind === 'pawn' || it.kind === 'bank')) { MC.rob.talk(it); return; }
     const pay = (n) => { if (pl.cash < n) { MC.hud.toast('Not enough cash', 1000); return false; } pl.cash -= n; MC.audio && MC.audio.cash(); return true; };
     switch (it.kind) {
@@ -288,6 +289,8 @@
     if (pl.dead) return;
     const t = MC.input.touch;
     if (MC.story.prompt) { G.prompt = (t ? 'USE' : 'E') + ' — ' + MC.story.prompt; return; }
+    if (MC.life && MC.life.prompt) { G.prompt = (t ? 'USE' : 'E') + ' — ' + MC.life.prompt; return; }
+    if (pl.busy) return;
     if (pl.inCar) { const ap = MC.svc.autoPrompt(); if (ap) { G.prompt = (t ? 'USE' : 'E') + ' — ' + ap; return; } if (pl.inCar.speed < 8) G.prompt = (t ? 'CAR' : 'F') + ' — exit vehicle'; return; }
     const h = MC.rob.nearestHold();
     if (h) { G.prompt = (t ? 'Hold USE' : 'Hold E') + ' — ' + h.label; return; }
@@ -341,6 +344,7 @@
     halos.frustumCulled = false;
     scene.add(halos);
   }
+  G.isNight = () => (G.dayLight !== undefined ? G.dayLight < 0.3 : false);
   G.clockStr = function () {
     const h = Math.floor(G.tod), m = Math.floor((G.tod - h) * 60);
     const hh = ((h + 11) % 12) + 1;
@@ -351,6 +355,7 @@
     const t = G.tod;
     const sunUp = Math.sin(((t - 6) / 12) * Math.PI); // 1 at noon, <0 at night
     const day = U.clamp(sunUp * 1.6 + 0.2, 0, 1);
+    G.dayLight = day;
     const dusk = U.clamp(1 - Math.abs(sunUp) * 4, 0, 1) * (sunUp > -0.3 ? 1 : 0);
     sky.copy(NIGHT).lerp(DAY, day).lerp(DUSK, dusk * 0.6);
     zen.copy(ZNIGHT).lerp(ZDAY, day).lerp(ZDUSK, dusk * 0.5);
@@ -386,6 +391,7 @@
     m.sign.emissiveIntensity = 0.35 + night * 0.9;
     m.glow.color.setScalar(0.45 + night * 0.75);
     G.night = night;
+    MC.carNight && MC.carNight(night);
   }
 
   // ------------------------------------------------------------------ init + loop
@@ -434,6 +440,9 @@
     MC.player.init(scene, camera);
     MC.hud.init();
     MC.story.init(scene);
+    MC.life.init(scene);
+    MC.phone.init();
+    MC.radio.init();
     MC.input.bindCanvas(canvas);
     // curbside parking along lanes
     const r = U.rng(4242);
@@ -493,6 +502,7 @@
     requestAnimationFrame(loop);
   };
   let fpsAcc = 0, fpsN = 0, cullT = 0;
+  const dt0 = () => 0.016;
   function loop(now) {
     requestAnimationFrame(loop);
     let dt = Math.min(0.05, (now - last) / 1000);
@@ -502,12 +512,16 @@
     const I = MC.input;
     // menus
     if (I.consume('Escape') || I.consume('KeyP')) {
-      if (MC.hud.wheelOpen) MC.hud.closeWheel(false);
+      if (MC.phone.isOpen()) MC.phone.toggle(false);
+      else if (MC.life.mini) MC.life.endMini('Stopped');
+      else if (MC.hud.wheelOpen) MC.hud.closeWheel(false);
       else if (MC.hud.modalOpen()) { MC.hud.toggleInv(false); MC.hud.toggleMap(false); MC.hud.pause(false); }
       else MC.hud.pause(true);
     }
     if (I.consume('Tab') || I.consume('KeyI')) { MC.hud.toggleMap(false); MC.hud.toggleInv(); }
     if (I.consume('KeyM')) { MC.hud.toggleInv(false); MC.hud.toggleMap(); }
+    if (I.consume('KeyT') || I.consume('ArrowUp') && false) MC.phone.toggle();
+    if (MC.phone.isOpen()) { I.lookX = I.lookY = 0; MC.phone.update(dt0(now)); renderer.render(scene, camera); return; }
     if (MC.hud.isPaused() || MC.hud.modalOpen()) { I.lookX = I.lookY = 0; renderer.render(scene, camera); return; }
     // weapon wheel (slow motion)
     const wheelKey = I.down('KeyQ') || I.wheelHeld;
@@ -518,13 +532,14 @@
       dt *= 0.25;
     }
     I.wheelRelease = false;
+    if (MC.life.slowmo) dt *= MC.life.slowmo;
     G.time += dt;
     const pl = MC.player;
     const phase = M.signalPhase(G.time);
     MC.city.updateSignals(phase);
     W.rebuild();
     if (MC.story.cutscene) { I.lookX = I.lookY = 0; MC.story.updateCutscene(dt, camera); }
-    else { MC.story.update(dt); pl.update(dt, G.time); }
+    else { MC.story.update(dt); pl.update(dt, G.time); MC.life.update(dt); }
     // cars
     for (let k = MC.veh.cars.length - 1; k >= 0; k--) {
       const c = MC.veh.cars[k];
@@ -545,6 +560,8 @@
     MC.svc.update(dt, camera);
     MC.svc.update2(dt);
     MC.dialog.update(dt, camera);
+    MC.radio.update(dt);
+    MC.phone.update(dt);
     const cf = pl.camFwd || { x: 0, z: 1 };
     const fl = Math.hypot(cf.x, cf.z) || 1;
     MC.veh.traffic(dt, pl.x, pl.z, cf.x / fl, cf.z / fl, G.maxCars);

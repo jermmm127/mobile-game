@@ -293,11 +293,11 @@ window.MC = window.MC || {};
     return tex(c, true);
   };
   U.SIGNS = ['LIQUOR', 'CONEY ISLAND', 'BAR', 'MOTOR CITY ARMS', 'PIZZA', 'PAWN', 'HOTEL', 'MARKET',
-    'COFFEE', 'DINER', 'POLICE', 'HOSPITAL', 'GAS & GO', 'CASINO', 'MUSEUM', 'BBQ', 'FIRST MOTOR BANK', 'TATTOO', 'AUTO BODY', 'TACOS'];
+    'COFFEE', 'DINER', 'POLICE', 'HOSPITAL', 'GAS & GO', 'CASINO', 'MUSEUM', 'BBQ', 'FIRST MOTOR BANK', 'TATTOO', 'AUTO BODY', 'TACOS', 'THREADS', 'BARBER', 'IRON GYM', 'REALTY'];
   U.signTexture = function () {
-    const c = canvas(1024, 640), x = c.getContext('2d');
+    const c = canvas(1024, 768), x = c.getContext('2d');
     const cols = ['#ff4d6d', '#ffd166', '#06d6a0', '#ff8c42', '#ef476f', '#ffd166', '#c77dff', '#90e0ef',
-      '#f4a261', '#4cc9f0', '#4895ef', '#ff5c5c', '#ffbe0b', '#f72585', '#e0e0e0', '#ff7b00', '#ffd700', '#ff4df0', '#ff9ecf', '#7bff6b'];
+      '#f4a261', '#4cc9f0', '#4895ef', '#ff5c5c', '#ffbe0b', '#f72585', '#e0e0e0', '#ff7b00', '#ffd700', '#ff4df0', '#ff9ecf', '#7bff6b', '#ff6ec7', '#7ae7ff', '#ff3b3b', '#9dff6b'];
     U.SIGNS.forEach((s, k) => {
       const px = (k % 4) * 256, py = Math.floor(k / 4) * 128;
       x.fillStyle = '#141018'; x.fillRect(px, py, 256, 128);
@@ -314,8 +314,8 @@ window.MC = window.MC || {};
     return t;
   };
   U.signUV = function (k) {
-    const u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / 5;
-    const u1 = u0 + 0.25, v0 = v1 - 0.2;
+    const u0 = (k % 4) / 4, v1 = 1 - Math.floor(k / 4) / 6;
+    const u1 = u0 + 0.25, v0 = v1 - 1 / 6;
     return [u0, v0, u1, v0, u1, v1, u0, v1];
   };
   // 2x2 atlas of colourful street murals
@@ -407,6 +407,8 @@ window.MC = window.MC || {};
     // helpers ---------------------------------------------------------------
     box(w, h, d, col, x, y, z, rx, ry, rz) { return this.add(Merge.BOX, col, U.mat4(x, y, z, rx, ry, rz, w, h, d)); }
     sphere(rx_, ry_, rz_, col, x, y, z, ax, ay, az) { return this.add(Merge.SPH, col, U.mat4(x, y, z, ax, ay, az, rx_, ry_, rz_)); }
+    sphereHi(rx_, ry_, rz_, col, x, y, z, ax, ay, az) { return this.add(Merge.SPH_HI, col, U.mat4(x, y, z, ax, ay, az, rx_, ry_, rz_)); }
+    capsule(r, len, col, x, y, z, rx, ry, rz, seg) { this.cyl(r, r, len, col, x, y, z, rx, ry, rz, seg || 10); const m = U.mat4(x, y, z, rx, ry, rz, 1, 1, 1); const a = new THREE.Vector3(0, len / 2, 0).applyMatrix4(m), b = new THREE.Vector3(0, -len / 2, 0).applyMatrix4(m); this.sphere(r, r, r, col, a.x, a.y, a.z); return this.sphere(r, r, r, col, b.x, b.y, b.z); }
     // cylinder along Y from y0 to y1 (tapered r0 -> r1), at x,z; optional rotation
     cyl(r0, r1, len, col, x, y, z, rx, ry, rz, seg) {
       const g = new THREE.CylinderGeometry(r1, r0, len, seg || 10, 1);
@@ -431,6 +433,7 @@ window.MC = window.MC || {};
     }
   }
   Merge.BOX = new THREE.BoxGeometry(1, 1, 1);
-  Merge.SPH = new THREE.SphereGeometry(1, 12, 9);
+  Merge.SPH = new THREE.SphereGeometry(1, 14, 10);
+  Merge.SPH_HI = new THREE.SphereGeometry(1, 22, 16);
   U.Merge = Merge;
 })();

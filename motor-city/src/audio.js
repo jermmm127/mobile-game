@@ -90,5 +90,9 @@
     engOsc.frequency.value = 45 + s * 130 + (thr > 0 ? 12 : 0);
     engFilter.frequency.value = 300 + s * 900 + (thr > 0 ? 300 : 0);
   };
+  A.ctx = () => ctx; A.out = () => master; A.noiseBuf = () => noiseBuf;
+  A.skid = function (slip) { noise(0.25, 1800 + Math.min(slip, 12) * 120, 4, 0.08, 'bandpass'); };
+  A.shutter = function () { noise(0.05, 5000, 1, 0.3, 'highpass'); setTimeout(() => noise(0.04, 3000, 1, 0.2, 'highpass'), 70); };
+  A.ping = function () { tone(880, 880, 0.08, 0.12, 'sine'); setTimeout(() => tone(1320, 1320, 0.12, 0.1, 'sine'), 90); };
   A.setVolume = function (v) { A.volume = v; if (master) master.gain.value = v; };
 })();
