@@ -318,6 +318,52 @@
       const [ix, iz] = K.pos(W / 2, D - 4.8);
       C.interactions.push({ x: ix, z: iz, kind: 'drink', label: 'Buy a drink (+15 HP) — $10' });
     },
+    clothes(K, W, D) {
+      // racks of clothes, mannequins, a mirror and a counter
+      for (let u = 1.2; u < W - 1.5; u += 2.6) for (let w = 3.2; w < D - 3; w += 3.2) {
+        K.box(u, w, u + 1.8, w + 0.08, 1.55, 1.6, 0xc0c0c0, false);
+        for (let k = 0; k < 6; k++) K.box(u + 0.1 + k * 0.28, w - 0.25, u + 0.3 + k * 0.28, w + 0.33, 0.7, 1.5, pk([0xc1121f, 0x1d4ed8, 0x111111, 0xf2f2f2, 0x4e5b31, 0xf4a261, 0x9a1f2f]), false);
+        K.box(u + 0.05, w - 0.05, u + 0.12, w + 0.13, 0.15, 1.6, 0x888888, true);
+      }
+      K.box(0.35, 1.5, 0.45, D - 2, 0.6, 2.5, 0xbfd8e8, false);
+      for (const u of [1.4, W - 1.4]) { K.box(u - 0.25, 1.1, u + 0.25, 1.5, 0.15, 1.75, 0xf2f2f2, true); K.box(u - 0.14, 1.16, u + 0.14, 1.44, 1.75, 2.0, 0xe0c8a8, false); }
+      K.box(W - 3.2, D - 2.2, W - 0.6, D - 1.4, 0.15, 1.05, 0x1a1a1a, true);
+      const [sx, sz] = K.pos(W - 1.9, D - 0.8);
+      C.shops.push({ x: sx, z: sz, h: K.faceDoor(), role: 'clerk' });
+      const [ix, iz] = K.pos(W / 2, 2.0);
+      C.interactions.push({ x: ix, z: iz, kind: 'clothes', label: 'Shop for clothes' });
+    },
+    barber(K, W, D) {
+      for (let u = 0.3; u < W - 0.3; u += 1.5) for (let w = 0.3; w < D - 0.3; w += 1.5)
+        K.box(u, w, Math.min(u + 1.5, W - 0.3), Math.min(w + 1.5, D - 0.3), 0.15, 0.17, ((u + w) / 1.5) % 2 < 1 ? 0xf0f0f0 : 0x111111, false, 59);
+      for (let u = 1.6; u < W - 1.2; u += 2.4) {
+        K.box(u - 0.4, D - 2.2, u + 0.4, D - 1.4, 0.15, 0.95, 0x8a1c1c, true);
+        K.box(u - 0.4, D - 1.5, u + 0.4, D - 1.35, 0.95, 1.6, 0x8a1c1c, false);
+        K.glow(u - 0.6, D - 0.45, u + 0.6, D - 0.35, 1.1, 2.3, 0xcfe8f5);
+      }
+      K.box(0.3, 2, 0.9, D - 4, 0.15, 0.6, 0x3a2414, true);
+      const [sx, sz] = K.pos(W / 2, D - 2.8);
+      C.shops.push({ x: sx, z: sz, h: K.faceDoor(), role: 'barber' });
+      const [ix, iz] = K.pos(W / 2, 2.2);
+      C.interactions.push({ x: ix, z: iz, kind: 'barber', label: 'Get a haircut' });
+    },
+    gym(K, W, D) {
+      for (let u = 0.3; u < W - 0.3; u += 2) for (let w = 0.3; w < D - 0.3; w += 2)
+        K.box(u, w, Math.min(u + 2, W - 0.3), Math.min(w + 2, D - 0.3), 0.15, 0.18, 0x222226, false, 59);
+      // bench presses, squat racks, dumbbell rack, mirror wall
+      for (let u = 1.5; u < W - 2; u += 3) {
+        K.box(u, D - 4, u + 0.5, D - 2.2, 0.15, 0.55, 0x111111, true);
+        K.box(u - 0.6, D - 2.4, u + 1.1, D - 2.35, 1.0, 1.05, 0x9a9a9a, false);
+        K.box(u - 0.75, D - 2.5, u - 0.6, D - 2.25, 0.8, 1.25, 0x1a1a1a, false); K.box(u + 1.1, D - 2.5, u + 1.25, D - 2.25, 0.8, 1.25, 0x1a1a1a, false);
+      }
+      K.box(0.4, 3, 1.0, D - 3, 0.15, 0.9, 0x3a3a40, true);
+      for (let w = 3.2; w < D - 3.2; w += 0.5) K.box(0.45, w, 0.95, w + 0.3, 0.9, 1.15, 0x111111, false);
+      K.box(W - 0.45, 1.5, W - 0.35, D - 1.5, 0.4, 2.6, 0xbfd8e8, false);
+      const [sx, sz] = K.pos(W / 2 + 1, 2.4);
+      C.shops.push({ x: sx, z: sz, h: K.faceDoor(), role: 'trainer' });
+      const [ix, iz] = K.pos(W / 2, D - 4.6);
+      C.interactions.push({ x: ix, z: iz, kind: 'gym', label: 'Work out' });
+    },
     gunshop(K, W, D) {
       K.box(1.5, 3, W - 1.5, 3.8, 0.15, 1.0, 0x30343a, true);
       K.box(1.5, 3, W - 1.5, 3.8, 1.0, 1.05, 0x9ad0e0, false);
@@ -760,9 +806,9 @@
     return { x0: M.X(i) + o, z0: M.Z(j) + o, x1: M.X(i + 1) - o, z1: M.Z(j + 1) - o };
   }
   function shopPick(r, district) {
-    const list = district === 'greektown' ? ['bar', 'diner', 'bar', 'store', 'diner', 'pawn']
-      : district === 'downtown' ? ['lobby', 'bar', 'diner', 'store', 'lobby']
-        : ['store', 'diner', 'bar', 'store', 'pawn', 'diner', 'store', 'bar', 'store'];
+    const list = district === 'greektown' ? ['bar', 'diner', 'bar', 'store', 'diner', 'pawn', 'clothes', 'barber']
+      : district === 'downtown' ? ['lobby', 'bar', 'diner', 'store', 'lobby', 'clothes', 'gym']
+        : ['store', 'diner', 'bar', 'store', 'pawn', 'diner', 'store', 'bar', 'store', 'clothes', 'barber', 'gym'];
     return r.pick(list);
   }
   function signFor(type, r) {
@@ -778,10 +824,13 @@
       case 'hospital': return 11;
       case 'casino': return 13;
       case 'museum': return 14;
+      case 'clothes': return 20;
+      case 'barber': return 21;
+      case 'gym': return 22;
       default: return -1;
     }
   }
-  const NAMES = { pawn: 'Pawn Shop', bank: 'First Motor Bank', gas: 'Gas Station', stash: 'Stash house', store: 'Party Store', diner: 'Coney Island Diner', bar: 'Bar', gunshop: 'Motor City Arms', lobby: 'Office Lobby', police: 'Police HQ', hospital: 'Receiving Hospital', casino: 'Greektown Casino', museum: 'Art Institute', station: 'Central Station', warehouse: 'Warehouse' };
+  const NAMES = { pawn: 'Pawn Shop', bank: 'First Motor Bank', gas: 'Gas Station', stash: 'Stash house', store: 'Party Store', diner: 'Coney Island Diner', bar: 'Bar', gunshop: 'Motor City Arms', lobby: 'Office Lobby', police: 'Police HQ', hospital: 'Receiving Hospital', casino: 'Greektown Casino', museum: 'Art Institute', station: 'Central Station', warehouse: 'Warehouse', clothes: 'Threads (clothing)', barber: 'Barbershop', gym: 'Iron Gym' };
   function nameFor(type, sign) {
     if (sign >= 0 && type === 'store') return U.SIGNS[sign].charAt(0) + U.SIGNS[sign].slice(1).toLowerCase() + ' shop';
     return NAMES[type] || type;

@@ -67,6 +67,7 @@
       near.sort((a, b) => a.d - b.d);
       near = near.slice(0, 4);
       if (G.waypoint) { const d = Math.hypot(G.waypoint.x - pl.x, G.waypoint.z - pl.z); if (d < 8) G.waypoint = null; else near.unshift({ p: { x: G.waypoint.x, z: G.waypoint.z, kind: 'wp', name: 'Waypoint', icon: '📍', color: '#ff3355' }, d }); }
+      if (MC.life && MC.life.marker) { const mk = MC.life.marker; near.unshift({ p: { x: mk.x, z: mk.z, kind: 'wp', name: mk.label || 'Waypoint', icon: mk.icon, color: mk.color }, d: Math.hypot(mk.x - pl.x, mk.z - pl.z) }); }
       if (MC.story.marker) { const mk = MC.story.marker; near.unshift({ p: { x: mk.x, z: mk.z, kind: 'mission', name: mk.label || 'Mission', icon: '★', color: '#ffcc33' }, d: Math.hypot(mk.x - pl.x, mk.z - pl.z) }); }
       // pop-up for newly-close places
       for (const n of near) {
@@ -132,12 +133,12 @@
       if (!pay(400)) return;
       const cols = T.cols.length > 1 ? T.cols.filter((x) => x !== c.color) : [0x111111, 0xf1f1f1, 0x8b0000, 0x1d3557];
       const nc = U.pick(cols); const old = c.group; const keep = { x: c.x, z: c.z, h: c.h };
-      const m = MC.buildCar(c.type, nc); MC.scene.remove(old); old.traverse((o) => { if (o.geometry && !MC.isSharedGeo(o.geometry)) o.geometry.dispose(); });
-      c.group = m.group; c.body = m.body; c.wheels = m.wheels; c.bar = m.bar; c.color = nc; MC.scene.add(c.group); c.place(keep.x, keep.z, keep.h);
+      c.color = nc; c.rebuildModel();
       if (G.stars > 0) { G.clearWanted(); MC.hud.toast('New paint — the cops lost you', 1600); } else MC.hud.toast('Fresh paint job', 1200);
       if (G.wantedCar === c) G.wantedCar = null;
       c.stolenSeen = 0;
     } });
+    if (!T.bike) ch.push({ text: 'Customize — rims, tint, neon, nitro', fn: () => setTimeout(() => MC.life.customize(c), 60) });
     if (!c.owned) ch.push({ text: T.police ? 'Register (can\'t register a police car)' : `Register this ${T.name} — $${reg.toLocaleString()}`, fn: () => { if (T.police) return; if (pay(reg)) { c.owned = true; c.stolen = false; MC.hud.big('REGISTERED', `${T.name} is now yours`, 2200); MC.story.event('register', c); } } });
     if (!c.owned && !T.police) ch.push({ text: `Sell to the chop shop — $${sell.toLocaleString()}`, fn: () => { pl.exitCar(true); pl.cash += sell; MC.audio && MC.audio.cash(); MC.hud.toast(`Sold for $${sell.toLocaleString()}`, 1500); if (c.driver) c.driver.despawn(); c.remove(); } });
     ch.push({ text: c.tune > 1.11 ? 'Engine tune (maxed out)' : `Engine tune +8% — $${tune.toLocaleString()}`, fn: () => { if (c.tune > 1.11) return; if (pay(tune)) { c.tune += 0.08; MC.hud.toast('Engine tuned', 1200); } } });

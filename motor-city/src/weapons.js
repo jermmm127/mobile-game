@@ -3,10 +3,14 @@
 (function () {
   const U = MC.U, M = MC.map;
   const W = (MC.weapons = {});
-  W.ORDER = ['fists', 'machete', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper', 'grenade', 'rpg'];
+  W.ORDER = ['fists', 'bat', 'machete', 'pistol', 'revolver', 'taser', 'smg', 'shotgun', 'carbine', 'rifle', 'sniper', 'grenade', 'rpg'];
   W.DEFS = {
     fists: { name: 'Fists', icon: '✊', melee: true, damage: 14, rate: 0.42, range: 1.7, knock: 3, dismember: 0.2 },
     machete: { name: 'Machete', icon: '🔪', melee: true, damage: 60, rate: 0.55, range: 2.1, knock: 3, dismember: 3, mesh: 'machete' },
+    bat: { name: 'Baseball Bat', icon: '🏏', melee: true, damage: 38, rate: 0.6, range: 2.0, knock: 6, dismember: 0.6, mesh: 'bat' },
+    revolver: { name: 'Heavy Revolver', icon: '🔫', damage: 75, rate: 0.55, mag: 6, reserve: 48, spread: 0.008, range: 160, sound: 'shotgun', dismember: 1.7, knock: 5, mesh: 'revolver', aim: 1, npcDamage: 22, recoil: 0.07, owned: false },
+    taser: { name: 'Taser', icon: '⚡', stun: true, damage: 0, rate: 1.1, mag: 1, reserve: 24, spread: 0.004, range: 13, sound: 'smg', mesh: 'taser', aim: 1, recoil: 0.01 },
+    carbine: { name: 'Carbine Rifle', icon: '🔫', damage: 30, rate: 0.088, mag: 30, reserve: 270, spread: 0.013, range: 190, auto: true, sound: 'rifle', dismember: 1.3, mesh: 'carbine', aim: 2, npcDamage: 12, recoil: 0.014, owned: false },
     pistol: { name: 'Pistol', icon: '🔫', damage: 34, rate: 0.2, mag: 12, reserve: 144, spread: 0.01, range: 150, sound: 'pistol', dismember: 1, mesh: 'pistol', aim: 1, npcDamage: 14, recoil: 0.02 },
     smg: { name: 'SMG', icon: '🔫', damage: 21, rate: 0.072, mag: 32, reserve: 384, spread: 0.03, range: 110, auto: true, sound: 'smg', dismember: 1, mesh: 'smg', aim: 2, npcDamage: 8, recoil: 0.012 },
     shotgun: { name: 'Pump Shotgun', icon: '💥', damage: 17, pellets: 9, rate: 0.85, mag: 8, reserve: 72, spread: 0.065, range: 60, sound: 'shotgun', dismember: 2.4, gib: true, knock: 7, mesh: 'shotgun', aim: 2, npcDamage: 26, recoil: 0.07 },
@@ -133,6 +137,11 @@
   // apply a bullet hit
   W.applyHit = function (hit, dir, def, attacker) {
     const p = hit.point;
+    if (hit.type === 'char' && def.stun) {
+      hit.ped.stun && hit.ped.stun(7);
+      MC.gore.burst(p.x, p.y, p.z, 0, 0.6, 0, 10, 2, 0.6, 2);
+      return 'flesh';
+    }
     if (hit.type === 'char') {
       const ped = hit.ped;
       const big = def.damage >= 60;
@@ -166,7 +175,7 @@
   W.fire = function (pl, def, origin, dir, muzzle) {
     const pellets = def.pellets || 1;
     const moving = pl.speed > 1 ? 1.8 : 1;
-    const spread = (def.spread || 0) * (pl.aiming ? 0.55 : 1) * moving;
+    const spread = (def.spread || 0) * (pl.aiming ? 0.55 : 1) * moving * (pl.isPlayer && MC.life ? 1 - MC.life.stat('shooting') * 0.004 : 1) * (pl.crouch ? 0.7 : 1);
     const minT = pl.camToPlayer || 0;
     let hitFlesh = false;
     for (let k = 0; k < pellets; k++) {
@@ -205,7 +214,7 @@
         if (wc) MC.gore.wallDecal(px + fx * wc.t, py, pz + fz * wc.t, wc.nx, wc.nz, 1.0);
       }
       if (p.dead && def.dismember > 1 && p.char.hasPart(part)) p.char.detach(part, fx * 4, 2, fz * 4, false);
-      else p.hurt(def.damage, part, fx, fz, def, pl);
+      else p.hurt(def.damage * (pl.isPlayer && MC.life ? 1 + MC.life.stat('strength') * 0.012 : 1), part, fx, fz, def, pl);
       if (!p.dead) { p.x += fx * 0.5; p.z += fz * 0.5; }
       hitAny = true;
       MC.audio && MC.audio.punch(p.x, p.z, def.dismember > 1);

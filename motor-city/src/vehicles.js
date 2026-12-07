@@ -16,8 +16,9 @@
       this.T = TYPES[type];
       this.L = this.T.L; this.W = this.T.W;
       this.color = opts.color || U.pick(this.T.cols);
-      const m = MC.buildCar(type, this.color);
-      this.group = m.group; this.bar = m.bar; this.wheels = m.wheels; this.body = m.body;
+      this.mods = opts.mods || {};
+      const m = MC.buildCar(type, this.color, this.mods);
+      this.adopt(m);
       this.isBike = !!this.T.bike; this.tune = 1;
       this.x = 0; this.z = 0; this.h = 0; this.y = 0;
       this.vx = 0; this.vz = 0; this.v = 0;
@@ -32,12 +33,36 @@
       MC.scene.add(this.group);
       V.cars.push(this);
     }
+    adopt(m) { this.group = m.group; this.bar = m.bar; this.wheels = m.wheels; this.body = m.body; this.seat = m.seat; this.glass = m.glass; this.driverMesh = m.driverMesh; this.glowMesh = m.glow; }
+    rebuildModel() {
+      const keep = { x: this.x, z: this.z, h: this.h }, old = this.group;
+      MC.scene.remove(old);
+      old.traverse((o) => { if (o.geometry && !MC.isSharedGeo(o.geometry)) o.geometry.dispose(); if (o === this.glowMesh) o.material.dispose(); });
+      this.adopt(MC.buildCar(this.type, this.color, this.mods));
+      MC.scene.add(this.group); this.place(keep.x, keep.z, keep.h);
+    }
     get speed() { return Math.hypot(this.vx, this.vz); }
     place(x, z, h) { this.x = x; this.z = z; this.h = h; this.sync(); }
     sync() {
-      this.y = U.lerp(this.y, M.groundH(this.x, this.z), 0.3);
+      const gy = M.groundH(this.x, this.z);
+      if (!this.onRamp && (this.vy || this.y > gy + 0.25)) {
+        this.airborne = true;
+      } else { this.y = U.lerp(this.y, gy, 0.3); this.airborne = false; }
       this.group.position.set(this.x, this.y, this.z);
       this.group.rotation.y = this.h;
+    }
+    airStep(dt) {
+      // ballistic flight off stunt ramps
+      if (!this.airborne && !this.vy) return;
+      const gy = M.groundH(this.x, this.z);
+      this.vy -= 19 * dt; this.y += this.vy * dt;
+      this.group.rotation.x = U.lerp(this.group.rotation.x, U.clamp(-this.vy * 0.05, -0.5, 0.5), Math.min(1, dt * 4));
+      if (this.y <= gy) {
+        const imp = -this.vy;
+        this.y = gy; this.vy = 0; this.airborne = false; this.group.rotation.x = 0;
+        if (imp > 6) { MC.weapons.shake(Math.min(0.6, imp * 0.04)); MC.gore.burst(this.x, 0.2, this.z, 0, 0.6, 0, 14, 4, 1, 1); MC.audio && MC.audio.crash(this.x, this.z, imp * 0.6); if (imp > 13) this.damage((imp - 13) * 4); if (this.isBike && imp > 15) this.crashBike(imp); }
+        if (this.onLand) { const f = this.onLand; this.onLand = null; f(this); }
+      }
     }
     remove() {
       if (this.lane) this.lane.cars.delete(this);
@@ -172,17 +197,22 @@
     // ---------------- free physics (player / crashed / police chase) ----------------
     physics(dt, throttle, steer, handbrake) {
       const T = this.T;
+      if (this.airborne && !this.onRamp) { this.x += this.vx * dt; this.z += this.vz * dt; this.airStep(dt); this.collideStatic(); this.group.position.set(this.x, this.y, this.z); this.group.rotation.y = this.h; return; }
+      if (this.nitro && this.nitroOn && throttle > 0) { const f = Math.sin(this.h), g2 = Math.cos(this.h); this.vx += f * 16 * dt; this.vz += g2 * 16 * dt; }
       const fx = Math.sin(this.h), fz = Math.cos(this.h), rx = -fz, rz = fx;
       let vf = this.vx * fx + this.vz * fz, vl = this.vx * rx + this.vz * rz;
       const broken = this.hp <= 0;
       if (broken) throttle = 0;
-      const maxV = T.maxV * this.tune, acc = T.acc * this.tune;
+      const boost = this.nitro && this.nitroOn && throttle > 0 ? 1.35 : 1;
+      const skill = this.isPlayerCar && MC.life ? 1 + MC.life.stat('driving') * 0.0012 : 1;
+      const maxV = T.maxV * this.tune * boost, acc = T.acc * this.tune;
       if (throttle > 0) { if (vf < -0.5) vf += T.brake * throttle * dt; else if (vf < maxV) vf += acc * throttle * dt * (1 - vf / (maxV * 1.15)); }
       else if (throttle < 0) { if (vf > 0.5) vf += T.brake * throttle * dt; else if (vf > -11) vf += acc * 0.6 * throttle * dt; }
       else vf -= Math.sign(vf) * Math.min(Math.abs(vf), 2.2 * dt);
       vf -= vf * 0.04 * dt;
       if (handbrake) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 9 * dt);
-      const grip = handbrake ? (this.isBike ? 3 : 1.2) : T.grip;
+      const grip = handbrake ? (this.isBike ? 3 : 1.2) : T.grip * skill;
+      if (this.isPlayerCar && (Math.abs(vl) > 3.2 || (handbrake && Math.abs(vf) > 8))) V.skid(this, dt, Math.abs(vl));
       vl *= Math.exp(-grip * dt);
       this.steerVis += (steer - this.steerVis) * Math.min(1, dt * 8);
       const sa = this.steerVis * T.steer * (1 - Math.min(0.62, Math.abs(vf) / 75));
@@ -226,6 +256,9 @@
       if (this.wrecked) return;
       this.wrecked = true; this.burning = false;
       this.body.material = V.burntMat || (V.burntMat = new THREE.MeshLambertMaterial({ color: 0x1a1816 }));
+      if (this.glass) this.glass.visible = false;
+      if (this.driverMesh) this.driverMesh.visible = false;
+      if (this.glowMesh) this.glowMesh.visible = false;
       MC.weapons.explosion(this.x, this.y + 1, this.z, 7, 160, this);
       this.vx += U.rand(-2, 2); this.vz += U.rand(-2, 2);
       if (this.driver && !this.driver.dead) { const d = this.driver; this.ejectDriver(); d.char.explodeAll(0, 0, 8); d.kill(0, 0, 0, null, true); }
@@ -273,6 +306,19 @@
         w.m.rotation.x += (fwd / this.T.wr) * dt;
         if (w.front) w.m.rotation.y = this.steerVis * this.T.steer * 0.8;
       }
+      if (this.driverMesh) this.driverMesh.visible = !this.wrecked && !this.isPlayerCar && !!(this.driver && this.driver.inCar === this);
+      if (this.seat && !this.isBike && this.isPlayerCar && MC.player.inCar === this && this.driverMesh) {
+        const ch = MC.player.char, g = ch.group, sc = MC.seatChar(ch, this.seat);
+        g.visible = true;
+        const fx = Math.sin(this.h), fz = Math.cos(this.h), rx = -fz, rz = fx;
+        g.position.set(this.x - rx * this.seat.x + fx * this.seat.z, this.y + sc.y, this.z - rz * this.seat.x + fz * this.seat.z);
+        g.rotation.set(this.group.rotation.x, this.h, this.group.rotation.z, 'YXZ');
+        g.scale.setScalar(sc.s * ch.scale);
+        ch.animate(dt, 0, 5, 0);
+        const p = ch.parts;
+        if (p.armL.parent === g) { p.armL.rotation.z = -0.1 + this.steerVis * 0.25; p.armR.rotation.z = 0.1 + this.steerVis * 0.25; }
+      }
+      if (this.nitroOn && this.isPlayerCar && Math.random() < dt * 40) MC.gore.burst(this.x - Math.sin(this.h) * this.L / 2, this.y + 0.35, this.z - Math.cos(this.h) * this.L / 2, -Math.sin(this.h), 0.1, -Math.cos(this.h), 2, 3, 0.25, 2);
       // motorcycle rider
       if (this.isBike) {
         const rider = this.isPlayerCar && MC.player.inCar === this ? MC.player.char : this.driver && this.driver.inCar === this ? this.driver.char : null;
@@ -315,6 +361,28 @@
   V.Car = Car;
 
   // ---------------- car-car + car-ped collisions ----------------
+  // skid marks (instanced dark quads on the road) + tyre smoke
+  let skidMesh = null, skidK = 0;
+  const SK = 400, skM = new THREE.Matrix4(), skQ = new THREE.Quaternion(), skE = new THREE.Euler(), skS = new THREE.Vector3(), skP = new THREE.Vector3();
+  V.skid = function (c, dt, slip) {
+    if (!skidMesh) {
+      const g = new THREE.PlaneGeometry(0.28, 1); g.rotateX(-Math.PI / 2);
+      skidMesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), SK);
+      skidMesh.frustumCulled = false; skidMesh.count = 0; MC.scene.add(skidMesh);
+    }
+    c.skidAcc = (c.skidAcc || 0) + dt;
+    if (c.skidAcc < 0.035) return;
+    c.skidAcc = 0;
+    const fx = Math.sin(c.h), fz = Math.cos(c.h), rx = -fz, rz = fx, sp = c.speed;
+    for (const s of c.isBike ? [0] : [-1, 1]) {
+      const x = c.x - fx * c.L * 0.32 + rx * s * (c.W / 2 - 0.2), z = c.z - fz * c.L * 0.32 + rz * s * (c.W / 2 - 0.2);
+      skE.set(0, Math.atan2(c.vx, c.vz), 0); skQ.setFromEuler(skE); skS.set(1, 1, Math.max(0.5, sp * 0.04)); skP.set(x, c.y + 0.025 + (skidK % 7) * 0.0006, z);
+      skM.compose(skP, skQ, skS); skidMesh.setMatrixAt(skidK % SK, skM); skidK++;
+      if (Math.random() < 0.5) MC.gore.burst(x, 0.3, z, 0, 0.4, 0, 1, 1.4, 0.9, 1);
+    }
+    skidMesh.count = Math.min(SK, skidK); skidMesh.instanceMatrix.needsUpdate = true;
+    if (Math.random() < 0.1) MC.audio && MC.audio.skid && MC.audio.skid(slip);
+  };
   V.collidePairs = function (dt) {
     const cars = V.cars;
     for (let a = 0; a < cars.length; a++) {

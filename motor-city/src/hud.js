@@ -78,6 +78,38 @@
     const ang = Math.atan2(x - p.x, z - p.z) - p.camYaw;
     const el = $('hitDir'); el.style.transform = `translate(-50%,-50%) rotate(${-ang + Math.PI}rad)`; el.style.opacity = 1;
   };
+  // side-activity HUD: job banner, minigame panel, stamina / nitro gauges
+  H.job = function (title, sub) {
+    const el = $('jobHud');
+    if (!title) { el.classList.remove('on'); el._k = ''; return; }
+    const k = title + '|' + sub;
+    if (el._k === k) return;
+    el._k = k; el.innerHTML = `<b>${title}</b><span>${sub || ''}</span>`; el.classList.add('on');
+  };
+  H.mini = function (title, sub, bar) {
+    const el = $('miniHud');
+    if (!title) { el.classList.remove('on'); return; }
+    el.classList.add('on');
+    el.querySelector('b').textContent = title; el.querySelector('span').textContent = sub || '';
+    const tr = el.querySelector('.mTrack');
+    tr.style.display = bar ? 'block' : 'none';
+    if (bar) {
+      el.querySelector('.mFill').style.width = (bar.ten !== undefined || !bar.zone ? bar.m * 100 : 0) + '%';
+      el.querySelector('.mZone').style.display = bar.zone ? 'block' : 'none';
+      if (bar.zone) { const z = el.querySelector('.mZone'); z.style.left = (50 - bar.zone * 50) + '%'; z.style.width = bar.zone * 100 + '%'; }
+      const pin = el.querySelector('.mPin'); pin.style.display = bar.zone ? 'block' : 'none'; pin.style.left = bar.m * 100 + '%';
+      const ten = el.querySelector('.mTen'); ten.style.display = bar.ten !== undefined ? 'block' : 'none';
+      if (bar.ten !== undefined) { ten.firstChild.style.width = bar.ten * 100 + '%'; ten.firstChild.style.background = bar.ten > 0.8 ? '#ff3b3b' : bar.ten > 0.55 ? '#ffb703' : '#3ddc84'; }
+    }
+  };
+  let stamV = -1, nitV = -2;
+  H.stamina = function (v, nitro) {
+    const s = $('stamArc'), n = $('nitroBar');
+    const sv = Math.round(v * 50) / 50;
+    if (sv !== stamV) { stamV = sv; const C = 2 * Math.PI * 46 * 0.25; s.style.strokeDasharray = `${C * v} 999`; s.parentNode.style.opacity = v > 0.98 ? 0 : 1; s.classList.toggle('low', MC.life && MC.life.exhausted); }
+    const nv = nitro === null ? -1 : Math.round(nitro * 50) / 50;
+    if (nv !== nitV) { nitV = nv; n.style.display = nitro === null ? 'none' : 'block'; if (nitro !== null) n.firstChild.style.width = nitro * 100 + '%'; }
+  };
   H.hitmarker = function () { const el = $('hitmark'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); };
   H.dead = function (on) {
     $('deathScreen').classList.toggle('on', on);
@@ -94,6 +126,10 @@
     sniper: 'M2 17l18-5h44v3h8v2H40l-2 4h-5l-1-3H22z M28 6h20v5H28z M34 11h3v2h-3z',
     grenade: 'M30 10a9 10 0 1 0 14 0z M33 6h8v4h-8z M41 6l7-3',
     rpg: 'M2 12h58l10-4v14l-10-4H2z M20 18h4v8h-4z M34 18h4v6h-4z',
+    bat: 'M4 14h10l46-4c6 0 10 2 10 5s-4 5-10 5L14 18H4z',
+    revolver: 'M16 9h42v5H40l-2 1v4H28l-4 9h-8l4-11h-6z M30 10a5 5 0 1 0 8 0z',
+    taser: 'M16 10h34v8H34l-3 9h-8l3-9h-10z M50 12h6v4h-6z',
+    carbine: 'M4 14h12l2-3h40v3h8v3h-8v1H40l-2 2 2 8h-5l-2-8h-5v6h-5v-7H18v3H4z M30 7h10v4H30z',
   };
   let cardT = 0;
   H.carCard = function (c) {
@@ -146,6 +182,7 @@
     segs.forEach((s) => {
       const k = +s.dataset.k, id = MC.weapons.ORDER[k], inv = MC.player.inventory[id], d = MC.weapons.DEFS[id];
       s.classList.toggle('sel', k === wheelSel);
+      s.style.opacity = inv.owned ? 1 : 0.22;
       s.querySelector('i').textContent = d.melee ? '∞' : `${inv.mag} / ${inv.reserve}`;
     });
     const id = MC.weapons.ORDER[wheelSel];
@@ -352,6 +389,9 @@
     const G = MC.game;
     if (G.waypoint) { const [px, py] = w2s(m, G.waypoint.x, G.waypoint.z); iconAt(x, px, py, { icon: '📍', color: '#ff3355' }, r * 1.2, 'Waypoint'); }
     if (MC.story && MC.story.marker) { const mk = MC.story.marker; const [px, py] = w2s(m, mk.x, mk.z); iconAt(x, px, py, { icon: '★', color: '#ffcc33' }, r * 1.3, mk.label || 'Mission'); }
+    const rt = MC.life && MC.life.route;
+    if (rt && rt.length > 1) { x.save(); x.lineJoin = 'round'; x.lineCap = 'round'; x.beginPath(); rt.forEach((q, k) => { const [a, b] = w2s(m, q.x, q.z); if (k) x.lineTo(a, b); else x.moveTo(a, b); }); x.strokeStyle = 'rgba(0,0,0,0.6)'; x.lineWidth = 7 * d; x.stroke(); x.strokeStyle = rt.color || '#c77dff'; x.lineWidth = 4 * d; x.stroke(); x.restore(); }
+    if (MC.life && MC.life.marker) { const mk = MC.life.marker; const [px, py] = w2s(m, mk.x, mk.z); iconAt(x, px, py, { icon: mk.icon, color: mk.color }, r * 1.3, mk.label); }
     // player
     const p = MC.player, [px, py] = w2s(m, p.x, p.z);
     x.save(); x.translate(px, py); x.rotate(-p.camYaw + Math.PI);
@@ -439,6 +479,13 @@
     for (const q of MC.peds.list) if (q.cop && !q.dead && !q.inCar && MC.game.wanted > 0) blip(q.x, q.z, f ? '#f33' : '#39f', 3);
     for (const c of MC.veh.cars) if (c.type === 'police' && c.mode === 'chase') blip(c.x, c.z, f ? '#39f' : '#f33', 4);
     for (const q of MC.peds.list) if (q.state === 'fight' && !q.cop && !q.dead) blip(q.x, q.z, '#f80', 2.5);
+    const rt = MC.life && MC.life.route;
+    if (rt && rt.length > 1) {
+      x.lineJoin = 'round'; x.lineCap = 'round';
+      x.beginPath(); rt.forEach((q, k) => { const a = (q.x - p.x) * SCALE, b = (q.z - p.z) * SCALE; if (k) x.lineTo(a, b); else x.moveTo(a, b); });
+      x.strokeStyle = 'rgba(0,0,0,0.55)'; x.lineWidth = 7 / z; x.stroke();
+      x.strokeStyle = rt.color || '#c77dff'; x.lineWidth = 4 / z; x.stroke();
+    }
     x.restore();
     // icons (drawn upright)
     const ang = p.camYaw + Math.PI, ca = Math.cos(ang), sa = Math.sin(ang);
@@ -459,6 +506,8 @@
     };
     if (MC.game.waypoint) pin(MC.game.waypoint.x, MC.game.waypoint.z, { icon: '📍', color: '#ff3355' });
     if (MC.story && MC.story.marker) pin(MC.story.marker.x, MC.story.marker.z, { icon: '★', color: '#ffcc33' });
+    if (MC.life && MC.life.marker) pin(MC.life.marker.x, MC.life.marker.z, { icon: MC.life.marker.icon, color: MC.life.marker.color });
+    if (MC.life && MC.life.race) { const r = MC.life.race, cp = r.cps[Math.min(r.k, r.cps.length - 1)]; pin(cp.x, cp.z, { icon: '🏁', color: '#ffcc33' }); }
     for (const c of MC.veh.cars) if (c.owned && !c.isPlayerCar) pin(c.x, c.z, MC.svc.ICONS.owned);
     // player arrow
     x.save(); x.translate(w / 2, h / 2);

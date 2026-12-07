@@ -15,7 +15,7 @@
     P.inventory = {};
     for (const id of MC.weapons.ORDER) {
       const d = MC.weapons.DEFS[id];
-      P.inventory[id] = { owned: true, mag: d.mag || 0, reserve: d.reserve || 0 };
+      P.inventory[id] = { owned: d.owned !== false, mag: d.mag || 0, reserve: d.reserve || 0 };
     }
     P.spawnChar();
     const s = M.HOSPITAL_SPAWN;
@@ -24,7 +24,7 @@
   };
   P.spawnChar = function () {
     if (P.char) P.char.dispose();
-    P.char = new MC.Char({ female: false, skin: 0xc68642, shirt: 0xf2f2f2, pants: 0x2c3e66, hair: 0x111111, shoes: 0x111111, sole: 0xffffff, jacket: 0x4a2e1a, hairStyle: 'fade', beard: true, scale: 1 });
+    P.char = new MC.Char(MC.life ? MC.life.outfit() : { female: false, skin: 0xc68642, shirt: 0xf2f2f2, pants: 0x2c3e66, hair: 0x111111, shoes: 0x111111, sole: 0xffffff, jacket: 0x4a2e1a, hairStyle: 'fade', beard: true, scale: 1 });
     MC.scene.add(P.char.group);
     P.equip(P.weapon, true);
   };
@@ -124,6 +124,8 @@
     c.mode = c.wrecked ? 'wreck' : 'parked'; c.isPlayerCar = false;
     P.inCar = null;
     P.char.group.visible = true;
+    P.char.group.scale.setScalar(P.char.scale); P.char.group.rotation.set(0, P.h, 0);
+    P.char.crouchTarget = 0;
     MC.audio && MC.audio.engine(false);
     if (!forced && sp > 9) { P.hurt(sp * 0.9); P.kx = c.vx * 0.5; P.kz = c.vz * 0.5; MC.hud.toast('Bailed out!', 900); }
   };
@@ -139,6 +141,12 @@
     I.lookX = 0; I.lookY = 0;
     P.freeLookT -= dt;
     if (MC.dialog.open) { I.lookX = 0; I.lookY = 0; }
+    if (P.busy && !P.dead) {
+      // locked into an activity (fishing, hoops, gym…): life.js drives the pose
+      const g = P.char.group; g.position.set(P.x, P.y, P.z); g.rotation.y = P.h;
+      updateCamera(dt, 3.4);
+      return;
+    }
     if (P.dead) {
       P.deadT += dt;
       P.char.updateDead(dt, MC.gore.groundY(P.x, P.z) - 0.02);
@@ -161,14 +169,17 @@
     const wantAim = I.aim || I.aimToggle || (I.touch && I.fire && P.def().aim);
     P.aiming = !!wantAim && !P.def().melee && !MC.hud.wheelOpen;
 
+    if (I.consume('KeyC') && !P.inCar) { P.crouch = !P.crouch; MC.hud.toast(P.crouch ? 'Crouched — harder to hit behind cover' : 'Standing', 700); }
+    if (P.inCar) P.crouch = false;
     if (I.consume('KeyF')) {
+      P.crouch = false;
       if (P.inCar) P.exitCar();
       else { const c = P.nearestCar(); if (c) P.enterCar(c); }
     }
     if (P.inCar) driveUpdate(dt, time);
     else footUpdate(dt, time);
     weaponUpdate(dt, time);
-    if (I.consume('KeyE')) { if (!P.inCar) MC.game.interact(); else if (MC.svc.autoPrompt()) MC.svc.autoMenu(); }
+    if (I.consume('KeyE')) { if (MC.life && MC.life.use()) { /* handled */ } else if (!P.inCar) MC.game.interact(); else if (MC.svc.autoPrompt()) MC.svc.autoMenu(); }
   };
 
   function moveInput() {
@@ -185,8 +196,18 @@
 
   function footUpdate(dt) {
     const { mx, my, l } = moveInput();
-    const sprint = (I.down('ShiftLeft') || I.down('ShiftRight') || I.sprintToggle || (I.touch && l > 0.95)) && !P.aiming;
-    const spd = (sprint ? 7.2 : 4.3) * (P.aiming ? 0.6 : 1) * l;
+    const sprint = (I.down('ShiftLeft') || I.down('ShiftRight') || I.sprintToggle || (I.touch && l > 0.95)) && !P.aiming && !P.crouch && (!MC.life || MC.life.canSprint());
+    let spd = (sprint ? 7.2 + (MC.life ? MC.life.stat('stamina') * 0.012 : 0) : 4.3) * (P.aiming ? 0.6 : 1) * (P.crouch ? 0.5 : 1) * l;
+    // combat roll: jump while aiming (or C+jump) dives in the move direction
+    if ((P.aiming || P.crouch) && I.pressed.Space && P.y <= M.groundH(P.x, P.z) + 0.05 && !(P.rollT > 0)) {
+      I.pressed.Space = false; P.rollT = 0.55;
+      const a = l > 0.1 ? Math.atan2(Math.sin(P.camYaw) * my - Math.cos(P.camYaw) * mx * -1 * -1, Math.cos(P.camYaw) * my + Math.sin(P.camYaw) * mx * -1 * -1) : P.h;
+      const fx0 = Math.sin(P.camYaw), fz0 = Math.cos(P.camYaw), rx0 = -fz0, rz0 = fx0;
+      const vx0 = fx0 * my + rx0 * mx, vz0 = fz0 * my + rz0 * mx;
+      P.rollDir = l > 0.1 ? Math.atan2(vx0, vz0) : P.h; void a;
+      MC.audio && MC.audio.punch(P.x, P.z, false);
+    }
+    if (P.rollT > 0) { P.rollT -= dt; P.kx = Math.sin(P.rollDir) * 7; P.kz = Math.cos(P.rollDir) * 7; spd *= 0.2; }
     const fx = Math.sin(P.camYaw), fz = Math.cos(P.camYaw), rx = -fz, rz = fx;
     let vx = (fx * my + rx * mx) * spd, vz = (fz * my + rz * mx) * spd;
     const facingAim = P.aiming || time() - P.lastShot < 0.6;
@@ -230,8 +251,12 @@
     const g = P.char.group;
     g.position.set(P.x, P.y, P.z);
     g.rotation.y = P.h;
-    const aimMode = P.aiming || time() - P.lastShot < 0.6 ? P.def().aim || (P.def().melee ? 0 : 1) : 0;
+    if (P.selfie) { P.h = P.camYaw + Math.PI; g.rotation.y = P.h; }
+    const aimMode = P.selfie ? 6 : P.photo ? 0 : P.aiming || time() - P.lastShot < 0.6 ? P.def().aim || (P.def().melee ? 0 : 1) : 0;
+    P.char.crouchTarget = P.crouch || P.rollT > 0 ? 1 : 0;
     P.char.animate(dt, P.speed, aimMode, P.camPitch);
+    if (P.rollT > 0) { g.rotation.x = (1 - P.rollT / 0.55) * Math.PI * 2; g.rotation.y = P.rollDir; } else g.rotation.x = 0;
+    if (P.char.weaponMesh) P.char.weaponMesh.visible = !P.photo;
     if (P.def().melee && P.meleeT > 0) { P.char.parts.armR.rotation.x = -1.6 + P.meleeT * 3; }
     updateCamera(dt, P.aiming ? (P.weapon === 'sniper' ? 1.2 : 2.1) : 3.9);
   }
@@ -297,6 +322,17 @@
 
   function updateCamera(dt, dist, driving) {
     const cam = P.camera;
+    if (P.selfie && !driving && !P.dead) {
+      // phone held out in front: camera ~0.9 m ahead of the face, looking back at the player
+      const fx = Math.sin(P.h), fz = Math.cos(P.h), up = 1.55 + U.clamp(P.camPitch, -0.5, 0.6) * 0.5;
+      camPos.set(P.x + fx * 1.2 + Math.cos(P.h) * 0.3, P.y + up + 0.1, P.z + fz * 1.2 - Math.sin(P.h) * 0.3);
+      cam.position.copy(camPos);
+      tmp2.set(P.x - fx * 2.5, P.y + 1.45 - U.clamp(P.camPitch, -0.5, 0.6) * 0.6, P.z - fz * 2.5);
+      cam.lookAt(tmp2);
+      if (Math.abs(cam.fov - 72) > 0.1) { cam.fov = 72; cam.updateProjectionMatrix(); }
+      fwd.set(-fx, 0, -fz); P.camFwd = fwd; P.camToPlayer = 0.9;
+      return;
+    }
     const yaw = P.camYaw, pitch = P.camPitch;
     fwd.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const rx = -Math.cos(yaw), rz = Math.sin(yaw);
@@ -339,6 +375,7 @@
     }
     if (I.consume('KeyR') && def.mag && inv.mag < def.mag && inv.reserve > 0) { startReload(def); return; }
     if (MC.hud.wheelOpen || MC.hud.modalOpen() || MC.dialog.open) { I.pressed.Fire = false; return; }
+    if (P.photo) { if (I.consume('Fire')) MC.phone.snapNow(); return; }
     const pressed = I.consume('Fire');
     const want = def.auto ? I.fire : pressed;
     if (!want || P.fireT > 0) return;
@@ -346,7 +383,7 @@
     if (I.touch && !def.melee && MC.game.settings.assist !== 0) P.aimAssist();
     if (def.melee) {
       P.fireT = def.rate; P.meleeT = 0.25; P.lastShot = t;
-      MC.weapons.melee(P, def);
+      if (MC.weapons.melee(P, def) && MC.life) MC.life.onMelee();
       return;
     }
     if (def.mag && inv.mag <= 0) {
@@ -378,7 +415,7 @@
       return;
     }
     const flesh = MC.weapons.fire(P, def, origin, dir, muzzle);
-    if (flesh) MC.hud.hitmarker();
+    if (flesh) { MC.hud.hitmarker(); MC.life && MC.life.onHit(); }
     P.camPitch += def.recoil || 0;
     P.camYaw += (Math.random() - 0.5) * (def.recoil || 0) * 0.5;
     if (inv.mag <= 0 && inv.reserve > 0) startReload(def);

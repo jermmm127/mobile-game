@@ -41,6 +41,7 @@
       PD.list.push(this);
     }
     get dead() { return this.char.dead; }
+    stun(t) { if (this.dead) return; this.stunT = t; this.char.group.rotation.x = 0; MC.audio && MC.audio.scream && Math.random() < 0.4 && MC.audio.scream(this.x, this.z); MC.dialog && MC.dialog.say(this, MC.U.pick(['AAAGH!', 'Ow ow ow!', 'Don\'t tase me bro!', 'Ahhh!']), 1.5); }
     sync() {
       const g = this.char.group;
       g.position.set(this.x, this.y, this.z);
@@ -164,6 +165,17 @@
         this.deadT += dt;
         return;
       }
+      if (this.stunT > 0) {
+        this.stunT -= dt;
+        const g = c.group;
+        g.rotation.x = U.lerp(g.rotation.x, this.stunT > 0.6 ? -Math.PI / 2 : 0, Math.min(1, dt * 6));
+        if (this.stunT > 0.6 && Math.random() < dt * 8) MC.gore.burst(this.x, this.y + 0.3, this.z, 0, 0.5, 0, 1, 1.5, 0.4, 2);
+        this.y = M.groundH(this.x, this.z) + (this.stunT > 0.6 ? 0.18 : 0);
+        this.sync(); g.rotation.x = U.lerp(g.rotation.x, this.stunT > 0.6 ? -Math.PI / 2 : 0, 0.0);
+        if (this.stunT <= 0) { g.rotation.x = 0; if (!this.cuffed) { this.state = this.brave ? 'fight' : 'flee'; this.panic && this.panic(MC.player.x, MC.player.z, 8); } }
+        return;
+      }
+      if (this.script && this.script(dt, this) !== false) { this.sync(); c.animate(dt, this.speed, this.scriptAim || 0, 0); return; }
       this.y = U.lerp(this.y, MC.city.interiorAt(this.x, this.z) ? 0.17 : M.groundH(this.x, this.z), Math.min(1, dt * 12));
       const pl = MC.player;
       let aim = 0;
@@ -295,7 +307,10 @@
       let acc = U.clamp(0.7 - d / 45, 0.08, 0.55) * (this.cop ? 0.72 : 1);
       if (pl.speed > 3) acc *= 0.7;
       if (pl.inCar) acc *= 0.75;
-      const hit = Math.random() < acc;
+      if (pl.crouch) acc *= 0.55;
+      if (pl.rollT > 0) acc *= 0.3;
+      let hit = Math.random() < acc;
+      if (hit && pl.crouch && !pl.inCar) { const ddx = pl.x - this.x, ddz = pl.z - this.z, dd = Math.hypot(ddx, ddz) || 1; if (M.rayCols(this.x, this.y + 1.4, this.z, ddx / dd, (pl.y + 0.8 - this.y - 1.4) / dd, ddz / dd, dd - 0.6)) hit = false; }
       const ty = (pl.inCar ? 1.0 : pl.y + 1.2) + (hit ? 0 : U.rand(-0.8, 1.2));
       const ex = tx + (hit ? 0 : U.rand(-1.5, 1.5)), ez = tz + (hit ? 0 : U.rand(-1.5, 1.5));
       MC.weapons.tracer(mx, my, mz, ex, ty, ez);
@@ -325,6 +340,7 @@
     for (let k = PD.list.length - 1; k >= 0; k--) {
       const p = PD.list[k];
       if (p.inCar) { if (p.inCar.removed) p.despawn(); continue; }
+      if (p.keep) continue;
       const d = Math.hypot(p.x - px, p.z - pz);
       if (p.dead) {
         dead++;

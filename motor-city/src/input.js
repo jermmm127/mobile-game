@@ -21,6 +21,7 @@
   I.bindCanvas = function (canvas) {
     canvas.addEventListener('mousedown', (e) => {
       if (I.touch) return;
+      if (MC.phone && MC.phone.isOpen()) return;
       if (!I.locked && MC.game.running && !MC.hud.modalOpen()) { canvas.requestPointerLock && canvas.requestPointerLock(); }
       if (e.button === 0) { I.fire = true; press('Fire'); }
       if (e.button === 2) I.aim = true;
@@ -103,5 +104,8 @@
     btn('bSprint', () => { I.sprintToggle = !I.sprintToggle; document.getElementById('bSprint').classList.toggle('lit', I.sprintToggle); });
     btn('bBrake', () => { I.keys.Space = true; }, () => { I.keys.Space = false; });
     btn('bMap', () => press('KeyM'));
+    btn('bPhone', () => press('KeyT'));
+    btn('bCrouch', () => { press('KeyC'); });
+    btn('bNos', () => { I.nitroHeld = true; }, () => { I.nitroHeld = false; });
   };
 })();

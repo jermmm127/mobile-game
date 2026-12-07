@@ -334,6 +334,7 @@
 
   // ------------------------------------------------------------------ mission runtime
   const R = { m: null, step: -1, s: null, timer: 0, objs: [] };
+  ST.busy = () => !!R.m || !!ST.cutscene;
   ST.missionLabel = '';
   function current() { return MISSIONS[ST.idx]; }
   ST.init = function (sc) {

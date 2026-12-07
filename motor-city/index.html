@@ -286,6 +286,97 @@ body.cine #cineHint { display: block; }
 body.cine #subtitle { bottom: 11vh; z-index: 31; font-size: 20px; max-width: 70%; }
 #newGame { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; padding: 8px 18px; font: 600 14px var(--ui); margin-top: 10px; cursor: pointer; display: none; }
 .storyTag { font: 600 14px var(--ui); letter-spacing: 3px; opacity: .8; margin: -14px 0 18px; color: #ffcc33; }
+
+/* ---- life HUD: jobs, minigames, stamina, nitro ---- */
+#jobHud { position: absolute; right: 18px; top: 200px; min-width: 190px; max-width: 280px; padding: 8px 12px; background: rgba(10,10,14,.72); border-left: 3px solid var(--accent); border-radius: 6px; opacity: 0; transform: translateX(10px); transition: all .3s; font-family: var(--ui, Arial); }
+#jobHud.on { opacity: 1; transform: none; }
+#jobHud b { display: block; font-size: 15px; color: var(--accent); letter-spacing: .5px; }
+#jobHud span { display: block; font-size: 13px; opacity: .9; font-family: Arial, sans-serif; font-weight: bold; margin-top: 2px; }
+body.touch #jobHud { top: 134px; right: 10px; min-width: 150px; } body.touch #jobHud b { font-size: 13px; } body.touch #jobHud span { font-size: 11px; }
+#miniHud { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); width: min(420px, 80vw); text-align: center; display: none; padding: 10px 14px; background: rgba(10,10,14,.75); border-radius: 10px; }
+#miniHud.on { display: block; }
+#miniHud b { display: block; font-size: 20px; color: var(--accent); }
+#miniHud span { display: block; font-size: 13px; opacity: .9; font-family: Arial, sans-serif; font-weight: bold; margin: 4px 0 8px; }
+.mTrack { position: relative; height: 16px; background: rgba(255,255,255,.12); border-radius: 8px; overflow: hidden; }
+.mFill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg,#3ddc84,#ffcc33); }
+.mZone { position: absolute; top: 0; bottom: 0; background: rgba(61,220,132,.55); border-left: 2px solid #3ddc84; border-right: 2px solid #3ddc84; }
+.mPin { position: absolute; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 6px #fff; }
+.mTen { margin-top: 6px; height: 6px; background: rgba(255,255,255,.12); border-radius: 3px; overflow: hidden; } .mTen > div { height: 100%; width: 0; }
+#stamRing { position: absolute; inset: -17px; width: calc(100% + 34px); height: calc(100% + 34px); transform: rotate(135deg); pointer-events: none; transition: opacity .4s; opacity: 0; }
+#stamRing circle { fill: none; stroke-width: 3.5; stroke-linecap: round; }
+#stamArc { stroke: #ffd166; } #stamArc.low { stroke: #ff5a5a; }
+#nitroBar { position: absolute; right: 18px; bottom: 116px; width: 120px; height: 8px; background: rgba(0,0,0,.5); border-radius: 4px; overflow: hidden; display: none; }
+#nitroBar > div { height: 100%; background: linear-gradient(90deg,#00b4d8,#90e0ef); }
+#nitroBar::before { content: 'NOS'; position: absolute; right: 124px; top: -5px; font-size: 11px; color: #90e0ef; }
+body.touch #nitroBar { right: auto; left: 138px; top: 54px; bottom: auto; }
+body.fadeout::after { content: ''; position: fixed; inset: 0; background: #000; z-index: 50; animation: fadeIn .6s forwards; pointer-events: none; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+body.snapflash::before { content: ''; position: fixed; inset: 0; background: #fff; z-index: 51; opacity: .8; pointer-events: none; }
+/* ---- phone ---- */
+#phone { position: fixed; right: 4vw; bottom: -110vh; height: min(88vh, 660px); aspect-ratio: 9 / 18.5; max-width: 92vw; background: #0d0d12; border: 6px solid #1c1c22; border-radius: 34px; box-shadow: 0 20px 60px rgba(0,0,0,.7), 0 0 0 1px #444 inset; z-index: 30; transition: bottom .28s cubic-bezier(.2,.9,.3,1.1); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-weight: 500; }
+#phone.on { bottom: 6vh; }
+body.touch #phone { right: 50%; transform: translateX(50%); }
+body.touch #phone.on { bottom: 3vh; height: 94vh; }
+#phoneStatus { display: flex; justify-content: space-between; align-items: center; padding: 8px 18px 4px; font-size: 12px; font-weight: 700; color: #fff; flex: none; }
+#phoneStatus i { width: 70px; height: 16px; background: #000; border-radius: 10px; }
+#phoneScreen { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 6px 12px 12px; color: #f2f2f7; touch-action: pan-y; -webkit-overflow-scrolling: touch; background: radial-gradient(120% 70% at 50% 0%, #2b2140 0%, #0d0d12 70%); }
+#phoneScreen::-webkit-scrollbar { width: 0; }
+#phoneHome { flex: none; height: 22px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+#phoneHome::after { content: ''; width: 34%; height: 4px; border-radius: 3px; background: #ddd; }
+.phHero { text-align: center; padding: 14px 0 10px; } .phTime { font-size: 40px; font-weight: 300; } .phSub { font-size: 12px; opacity: .75; }
+.phNotes > div { background: rgba(255,255,255,.1); border-radius: 12px; padding: 7px 10px; font-size: 11px; margin-bottom: 6px; backdrop-filter: blur(6px); }
+.phGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 6px; padding-top: 8px; }
+.phApp { background: none; border: 0; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; padding: 0; font: inherit; }
+.phApp i { font-style: normal; width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 0 3px 8px rgba(0,0,0,.4); }
+.phApp span { font-size: 10px; opacity: .9; white-space: nowrap; }
+.phTop { display: flex; align-items: center; justify-content: space-between; position: sticky; top: -6px; background: #0d0d12ee; margin: -6px -12px 8px; padding: 8px 12px; z-index: 2; }
+.phTop b { font-size: 16px; } .phTop span { width: 28px; }
+.phBack { background: none; border: 0; color: #0a84ff; font-size: 26px; line-height: 20px; width: 28px; cursor: pointer; padding: 0; }
+.phCard { background: rgba(255,255,255,.07); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; }
+.phCard b { display: block; } .phCard small { display: block; opacity: .7; font-size: 11px; margin-top: 2px; line-height: 1.4; }
+.phCard.on { background: rgba(52,199,89,.16); box-shadow: 0 0 0 1px rgba(52,199,89,.5) inset; }
+.phRow { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; gap: 8px; } .phRow small { margin: 0; }
+.phBtn { background: #0a84ff; color: #fff; border: 0; border-radius: 16px; padding: 6px 14px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; flex: none; }
+.phBtn.red { background: #ff453a; margin-top: 8px; } .phBtn.wide { width: 100%; padding: 10px; }
+.phH { font-size: 13px; font-weight: 800; opacity: .8; margin: 12px 2px 6px; }
+.phList { display: flex; flex-direction: column; gap: 6px; }
+.phItem { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.07); border: 0; border-radius: 12px; padding: 9px 10px; color: #fff; text-align: left; font: inherit; cursor: pointer; }
+.phItem.sel { box-shadow: 0 0 0 2px #0a84ff inset; }
+.phItem > span { font-size: 20px; width: 28px; text-align: center; } .phItem b { display: block; font-size: 13px; } .phItem small { display: block; font-size: 11px; opacity: .7; }
+.phProfile { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; } .phProfile > div:nth-child(2) { flex: 1; font-size: 13px; } .phProfile small { display: block; font-size: 11px; opacity: .75; }
+.phAva { width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(45deg,#f58529,#dd2a7b,#8134af); display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800; }
+.phPost { background: rgba(255,255,255,.06); border-radius: 14px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px; }
+.phPost img { width: calc(100% + 20px); margin: 6px -10px; display: block; }
+.phPostH { display: flex; justify-content: space-between; } .phPostH small { opacity: .6; }
+.phLike { background: none; border: 0; color: #888; font-size: 20px; cursor: pointer; padding: 0 4px; } .phLike.on { color: #ff375f; }
+.phStat { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; } .phStat span { width: 92px; } .phStat > div { flex: 1; height: 8px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; } .phStat i { display: block; height: 100%; background: linear-gradient(90deg,#5e60ce,#64dfdf); } .phStat b { width: 24px; text-align: right; }
+#phoneNote { position: fixed; left: 50%; top: 10px; transform: translate(-50%, -140%); background: rgba(28,28,32,.95); border-radius: 16px; padding: 9px 16px; font: 600 13px -apple-system, "Segoe UI", Arial, sans-serif; max-width: min(440px, 86vw); z-index: 31; transition: transform .35s cubic-bezier(.2,.9,.3,1.2); box-shadow: 0 8px 24px rgba(0,0,0,.5); pointer-events: none; }
+#phoneNote.on { transform: translate(-50%, 0); } #phoneNote b { color: #ffcc33; margin-right: 6px; }
+#phoneBadge { position: absolute; top: -4px; right: -4px; background: #ff3b30; border-radius: 9px; min-width: 18px; height: 18px; font-size: 11px; line-height: 18px; text-align: center; display: none; padding: 0 4px; }
+#phoneHint { position: absolute; right: 18px; bottom: 140px; font-size: 12px; opacity: .55; font-family: Arial, sans-serif; font-weight: bold; text-shadow: 0 1px 2px #000; }
+body.touch #phoneHint { display: none; }
+/* photo mode */
+#photoUI { display: none; position: fixed; inset: 0; z-index: 25; pointer-events: none; }
+body.photo #photoUI { display: block; }
+body.photo #hud > *:not(#toast):not(#xhair) { visibility: hidden; } body.photo #xhair, body.photo #navLayer, body.photo #navPop, body.photo #bubbles, body.photo #phoneHint { visibility: hidden; }
+body.photo #tbWrap .tb:not(#bSprint) { visibility: hidden; } body.photo #bPause { visibility: hidden; }
+#photoUI .grid { position: absolute; inset: 6%; border: 1px solid rgba(255,255,255,.35); background: linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)) 33.3% 0/1px 100% no-repeat, linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)) 66.6% 0/1px 100% no-repeat, linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)) 0 33.3%/100% 1px no-repeat, linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)) 0 66.6%/100% 1px no-repeat; }
+#photoUI .pbar { position: absolute; right: 3%; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 16px; pointer-events: auto; }
+#shutter { width: 70px; height: 70px; border-radius: 50%; border: 5px solid #fff; background: rgba(255,255,255,.35); cursor: pointer; }
+#shutter:active { background: #fff; }
+#selfieBtn, #photoExit { width: 48px; height: 48px; border-radius: 50%; border: 0; background: rgba(0,0,0,.5); color: #fff; font-size: 22px; cursor: pointer; }
+#photoUI .ptip { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); font: 700 13px Arial, sans-serif; background: rgba(0,0,0,.5); padding: 6px 12px; border-radius: 12px; white-space: nowrap; }
+body.touch #photoUI .ptip { display: none; }
+#bPhone { left: 66px; top: 214px; width: 44px; height: 44px; font-size: 20px; } #bCrouch { right: 260px; bottom: 30px; width: 50px; height: 50px; }
+#bNos { right: 196px; bottom: 112px; width: 54px; height: 54px; display: none !important; background: rgba(0,150,200,.45); } body.touch.driving #bNos { display: flex !important; }
+body.touch.driving #bCrouch { display: none; }
+@media (max-height: 420px) { body.touch #bPhone { top: 192px; } }
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  #phone, body.touch #phone { aspect-ratio: auto; width: min(460px, 64vw); height: 92vh; border-radius: 24px; border-width: 5px; }
+  #phone.on, body.touch #phone.on { bottom: 4vh; height: 92vh; }
+  .phGrid { grid-template-columns: repeat(6, 1fr); gap: 8px 4px; } .phHero { padding: 2px 0 4px; } .phTime { font-size: 26px; }
+  .phApp i { width: 40px; height: 40px; font-size: 21px; } #phoneStatus { padding: 5px 16px 2px; }
+}
 </style>
 </head>
 <body>
@@ -299,7 +390,7 @@ body.cine #subtitle { bottom: 11vh; z-index: 31; font-size: 20px; max-width: 70%
   <div id="hitDir"></div>
   <div id="xhair"></div>
   <div id="hitmark"></div>
-  <div id="minimapWrap"><canvas id="minimap" width="200" height="200"></canvas><svg id="ring" viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46"/><circle id="hpArc" cx="50" cy="50" r="46"/><circle id="arArc" cx="50" cy="50" r="46"/></svg></div>
+  <div id="minimapWrap"><canvas id="minimap" width="200" height="200"></canvas><svg id="ring" viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46"/><circle id="hpArc" cx="50" cy="50" r="46"/><circle id="arArc" cx="50" cy="50" r="46"/></svg><svg id="stamRing" viewBox="0 0 100 100"><circle id="stamArc" cx="50" cy="50" r="46"/></svg></div>
   <div id="bars"><div class="bar"><div id="hpBar" style="width:100%"></div></div><div class="bar"><div id="arBar" style="width:0"></div></div></div>
   <div id="topRight">
     <div id="clock"></div>
@@ -309,6 +400,10 @@ body.cine #subtitle { bottom: 11vh; z-index: 31; font-size: 20px; max-width: 70%
     <div id="stars"></div>
   </div>
   <div id="speedo"></div>
+  <div id="nitroBar"><div></div></div>
+  <div id="jobHud"></div>
+  <div id="miniHud"><b></b><span></span><div class="mTrack"><div class="mFill"></div><div class="mZone"></div><div class="mPin"></div></div><div class="mTen"><div></div></div></div>
+  <div id="phoneHint">T — phone</div>
   <div id="locWrap"><div id="loc"></div><div id="street"></div></div>
   <div id="toast"></div>
   <div id="bigMsg"></div>
@@ -322,7 +417,10 @@ body.cine #subtitle { bottom: 11vh; z-index: 31; font-size: 20px; max-width: 70%
   <div id="deathScreen"><h1>FLATLINED</h1><p>Respawning at Receiving Hospital…</p></div>
 </div>
 
-<div id="tbWrap"><div class="tb" id="bFire"><svg class="ammoRing" viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46"/><circle id="fireRing" cx="50" cy="50" r="46"/></svg><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.2" fill="#fff"/></svg><span id="fireLbl">FIRE</span></div><div class="tb" id="bAim"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg><span>Aim</span></div><div class="tb" id="bJump"><svg viewBox="0 0 24 24" class="ic"><path d="M12 20V5M6 11l6-6 6 6"/></svg><span>Jump</span></div><div class="tb" id="bReload"><svg viewBox="0 0 24 24" class="ic"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span>Reload</span></div><div class="tb" id="bEnter"><svg viewBox="0 0 24 24" class="ic"><path d="M3 15l2-6a2 2 0 0 1 2-1.4h10A2 2 0 0 1 19 9l2 6v3H3z"/><circle cx="7.5" cy="18" r="1.8"/><circle cx="16.5" cy="18" r="1.8"/></svg><span>Car</span></div><div class="tb" id="bUse"><svg viewBox="0 0 24 24" class="ic"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v6M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2.5-4a1.5 1.5 0 0 1 2.5-1.6L8 15"/></svg><span>Use</span></div><div class="tb" id="bWheel"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v6.5M12 14.5V21M3 12h6.5M14.5 12H21"/></svg><span>Guns</span></div><div class="tb" id="bInv"><svg viewBox="0 0 24 24" class="ic"><path d="M6 8h12l1 12H5z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span>Bag</span></div><div class="tb" id="bSprint"><svg viewBox="0 0 24 24" class="ic"><circle cx="14" cy="4.5" r="1.8"/><path d="M8 21l3-6 3 2v4M6 12l3-4 4 1 3 3 3 1M11 15l1.5-5"/></svg><span>Run</span></div><div class="tb" id="bMap"><svg viewBox="0 0 24 24" class="ic"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span>Map</span></div><div class="tb" id="bBrake"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="9"/><path d="M9 16V8h4a2.5 2.5 0 0 1 0 5H9"/></svg><span>Brake</span></div></div><button id="bPause">II</button>
+<div id="tbWrap"><div class="tb" id="bFire"><svg class="ammoRing" viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46"/><circle id="fireRing" cx="50" cy="50" r="46"/></svg><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.2" fill="#fff"/></svg><span id="fireLbl">FIRE</span></div><div class="tb" id="bAim"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg><span>Aim</span></div><div class="tb" id="bJump"><svg viewBox="0 0 24 24" class="ic"><path d="M12 20V5M6 11l6-6 6 6"/></svg><span>Jump</span></div><div class="tb" id="bReload"><svg viewBox="0 0 24 24" class="ic"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span>Reload</span></div><div class="tb" id="bEnter"><svg viewBox="0 0 24 24" class="ic"><path d="M3 15l2-6a2 2 0 0 1 2-1.4h10A2 2 0 0 1 19 9l2 6v3H3z"/><circle cx="7.5" cy="18" r="1.8"/><circle cx="16.5" cy="18" r="1.8"/></svg><span>Car</span></div><div class="tb" id="bUse"><svg viewBox="0 0 24 24" class="ic"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v6M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2.5-4a1.5 1.5 0 0 1 2.5-1.6L8 15"/></svg><span>Use</span></div><div class="tb" id="bWheel"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v6.5M12 14.5V21M3 12h6.5M14.5 12H21"/></svg><span>Guns</span></div><div class="tb" id="bInv"><svg viewBox="0 0 24 24" class="ic"><path d="M6 8h12l1 12H5z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span>Bag</span></div><div class="tb" id="bSprint"><svg viewBox="0 0 24 24" class="ic"><circle cx="14" cy="4.5" r="1.8"/><path d="M8 21l3-6 3 2v4M6 12l3-4 4 1 3 3 3 1M11 15l1.5-5"/></svg><span>Run</span></div><div class="tb" id="bMap"><svg viewBox="0 0 24 24" class="ic"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span>Map</span></div><div class="tb" id="bBrake"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="9"/><path d="M9 16V8h4a2.5 2.5 0 0 1 0 5H9"/></svg><span>Brake</span></div><div class="tb" id="bPhone">📱<b id="phoneBadge"></b></div><div class="tb" id="bCrouch"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="6" r="2"/><path d="M8 20l2-5-2-3 4-3 3 3 3 1M10 15h5l1 5"/></svg><span>Crouch</span></div><div class="tb" id="bNos"><span style="font-size:13px">NOS</span></div></div><button id="bPause">II</button>
+<div id="phone"><div id="phoneStatus"><span id="phoneClock"></span><i></i><span>5G ▮▮▮</span></div><div id="phoneScreen"></div><div id="phoneHome"></div></div>
+<div id="phoneNote"></div>
+<div id="photoUI"><div class="grid"></div><div class="pbar"><button id="selfieBtn" title="Selfie (V)">🤳</button><button id="shutter" title="Take photo (click / F)"></button><button id="photoExit" title="Back to phone">✕</button></div><div class="ptip">Click or F to snap · V selfie · T / Esc to exit</div></div>
 <div id="navLayer"></div><div id="navPop"></div>
 <div id="bubbles"></div>
 <div id="dialogBox"></div>
@@ -347,7 +445,7 @@ body.cine #subtitle { bottom: 11vh; z-index: 31; font-size: 20px; max-width: 70%
   <div class="tabPage" id="tControls">
     <label>Look sensitivity <input type="range" id="sens" min="0.3" max="2.5" step="0.05"></label>
     <label>Aim assist (touch) <select id="assist"><option value="1">On</option><option value="0">Off</option></select></label>
-    <div class="keys">WASD move · Mouse look · LMB shoot · RMB aim · Shift sprint · Space jump / handbrake · F enter/steal/exit car · E use / talk / buy (hold for safes) · R reload · Q (hold) weapon wheel · 1-9 weapons · Tab inventory · H medkit · M map · G siren · Esc pause</div>
+    <div class="keys">WASD move · Mouse look · LMB shoot · RMB aim · Shift sprint · Space jump / handbrake · F enter/steal/exit car · E use / talk / buy (hold for safes) · R reload · Q (hold) weapon wheel · 1-9 weapons · Tab inventory · H medkit · M map · G siren · T phone (jobs, camera, contacts, map, radio) · C crouch · Space while aiming or crouched = combat roll · Shift in car = nitro · , . radio station · Esc pause</div>
   </div>
   <div class="tabPage" id="tSound"><label>Volume <input type="range" id="vol" min="0" max="1" step="0.05"></label></div>
   <div class="tabPage" id="tGame">
@@ -387,6 +485,9 @@ body.cine #subtitle { bottom: 11vh; z-index: 31; font-size: 20px; max-width: 70%
 <script src="src/hud.js"></script>
 <script src="src/shelby.js"></script>
 <script src="src/story.js"></script>
+<script src="src/life.js"></script>
+<script src="src/radio.js"></script>
+<script src="src/phone.js"></script>
 <script src="src/game.js"></script>
 <script>
 (function () {
