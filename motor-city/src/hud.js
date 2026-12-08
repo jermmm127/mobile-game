@@ -221,9 +221,12 @@
     MC.weapons.ORDER.forEach((id, k) => {
       const d = MC.weapons.DEFS[id], inv = p.inventory[id];
       const el = document.createElement('div');
-      el.className = 'icell' + (p.weapon === id ? ' sel' : '');
-      el.innerHTML = `<b>${d.icon}</b><span>${d.name}</span><small>${d.melee ? 'melee' : inv.mag + ' / ' + inv.reserve}</small><em>${k + 1}</em>`;
-      el.onclick = () => { p.equip(id); renderInv(); };
+      const owned = inv.owned !== false;
+      el.className = 'icell wcell' + (p.weapon === id ? ' sel' : '') + (owned ? '' : ' locked');
+      const svg = H.WSVG[id] ? `<svg viewBox="0 0 74 30"><path d="${H.WSVG[id]}"/></svg>` : `<b>${d.icon}</b>`;
+      const ammo = d.melee ? '<small>Melee</small>' : `<small><i>${inv.mag}</i> / ${inv.reserve}</small><div class="ammoBar"><div style="width:${d.mag ? Math.min(100, (inv.mag / d.mag) * 100) : 0}%"></div></div>`;
+      el.innerHTML = `${svg}<span>${d.name}</span>${owned ? ammo : '<small class="lockTxt">🔒 Buy at Motor City Arms</small>'}<em>${k + 1}</em>`;
+      el.onclick = () => { if (!owned) { H.toast('Buy it at a Motor City Arms gun store', 1300); return; } p.equip(id); renderInv(); };
       wl.appendChild(el);
     });
     const items = [
@@ -320,7 +323,7 @@
     $('mapZoomIn').onclick = () => { const m = metrics(); zoomAt(m.cw / 2, m.ch / 2, 1.5); };
     $('mapZoomOut').onclick = () => { const m = metrics(); zoomAt(m.cw / 2, m.ch / 2, 0.66); };
     $('mapCenter').onclick = () => { view.cx = MC.player.x; view.cz = MC.player.z; drawBigMap(); };
-    $('mapLegendBtn').onclick = () => $('mapLegend').classList.toggle('open');
+    $('mapLegendBtn').onclick = () => { const l = $('mapLegend'), small = window.innerWidth < 900 || window.innerHeight < 520; l.classList.toggle(small ? 'open' : 'shut'); };
     window.addEventListener('resize', () => { if (mapOpen) { sizeMap(); drawBigMap(); } });
   }
   function buildLegend() {
@@ -329,12 +332,22 @@
     el.dataset.built = 1;
     let h = '<div class="lgTitle">MAP KEY</div>';
     h += `<div class="lg"><b class="arrow">▲</b>You</div><div class="lg"><b style="background:#ff3355">📍</b>Your waypoint (tap the map)</div>`;
-    for (const k in MC.svc.ICONS) { const i = MC.svc.ICONS[k]; h += `<div class="lg"><b style="background:${i.color}">${i.icon}</b>${i.label}</div>`; }
+    h += '<div class="lgHint">Tap an icon type to show / hide it</div>';
+    for (const k in MC.svc.ICONS) { const i = MC.svc.ICONS[k]; h += `<div class="lg tog${mapHide[k] ? ' off' : ''}" data-kind="${k}"><b style="background:${i.color}">${i.icon}</b>${i.label}</div>`; }
     h += `<div class="lg"><b style="background:#39f">●</b>Police (when wanted)</div><div class="lg"><b style="background:#f80">●</b>Hostile gang member</div><div class="lg"><b style="background:#3f3">●</b>Cash pickup</div>`;
     for (const k in M.GANGS) h += `<div class="lg"><b style="background:${M.GANGS[k].css};opacity:.75"></b>${M.GANGS[k].name} territory</div>`;
     h += '<div class="lgHint">Scroll / pinch to zoom · drag to pan · tap to set a waypoint</div>';
     el.innerHTML = h;
+    el.onclick = (e) => {
+      const row = e.target.closest('.lg.tog'); if (!row) return;
+      const k = row.dataset.kind; mapHide[k] = !mapHide[k]; row.classList.toggle('off', !!mapHide[k]);
+      try { localStorage.setItem('motorcity.mapHide', JSON.stringify(mapHide)); } catch (er) { /* ignore */ }
+      drawBigMap();
+    };
   }
+  let mapHide = {};
+  try { mapHide = JSON.parse(localStorage.getItem('motorcity.mapHide') || '{}') || {}; } catch (e) { /* ignore */ }
+  H.mapHidden = (k) => !!mapHide[k];
   function iconAt(x, px, py, ic, r, label) {
     x.fillStyle = 'rgba(0,0,0,0.45)'; x.beginPath(); x.arc(px + 1, py + 2, r + 1.5, 0, 7); x.fill();
     x.fillStyle = ic.color; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
@@ -381,6 +394,7 @@
     const r = (view.z >= 3 ? 11 : view.z >= 1.8 ? 9 : 7) * d;
     for (const p of MC.svc.pois) {
       if (!p.major && view.z < 3.5) continue;
+      if (mapHide[p.kind]) continue;
       const [px, py] = w2s(m, p.x, p.z);
       if (px < -20 || px > m.cw + 20 || py < -20 || py > m.ch + 20) continue;
       iconAt(x, px, py, p, r, view.z >= (p.major ? 3.5 : 7) ? p.name : null);
@@ -492,6 +506,7 @@
     const toMini = (wx, wz) => { const dx = (wx - p.x) * SCALE * z, dy = (wz - p.z) * SCALE * z; return [w / 2 + dx * ca - dy * sa, h / 2 + dx * sa + dy * ca]; };
     const R2 = (w / 2 - 8) ** 2;
     for (const q of MC.svc.pois) {
+      if (mapHide[q.kind]) continue;
       const lim = q.major ? 260 : 70;
       if (Math.abs(q.x - p.x) > lim || Math.abs(q.z - p.z) > lim) continue;
       const [mx, my] = toMini(q.x, q.z);

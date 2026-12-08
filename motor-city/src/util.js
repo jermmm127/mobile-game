@@ -406,18 +406,23 @@ window.MC = window.MC || {};
     }
     // helpers ---------------------------------------------------------------
     box(w, h, d, col, x, y, z, rx, ry, rz) { return this.add(Merge.BOX, col, U.mat4(x, y, z, rx, ry, rz, w, h, d)); }
-    sphere(rx_, ry_, rz_, col, x, y, z, ax, ay, az) { return this.add(Merge.SPH, col, U.mat4(x, y, z, ax, ay, az, rx_, ry_, rz_)); }
-    sphereHi(rx_, ry_, rz_, col, x, y, z, ax, ay, az) { return this.add(Merge.SPH_HI, col, U.mat4(x, y, z, ax, ay, az, rx_, ry_, rz_)); }
+    // sphere detail scales with size: tiny bits (fingers, eyes, curls, bolts) don't need 280 triangles
+    sphere(rx_, ry_, rz_, col, x, y, z, ax, ay, az) { const r = Math.max(Math.abs(rx_), Math.abs(ry_), Math.abs(rz_)); return this.add(r < 0.025 ? Merge.SPH_XS : r < 0.06 ? Merge.SPH_S : Merge.SPH, col, U.mat4(x, y, z, ax, ay, az, rx_, ry_, rz_)); }
+    sphereHi(rx_, ry_, rz_, col, x, y, z, ax, ay, az) { return this.add(U.lowDetail ? Merge.SPH : Merge.SPH_HI, col, U.mat4(x, y, z, ax, ay, az, rx_, ry_, rz_)); }
     capsule(r, len, col, x, y, z, rx, ry, rz, seg) { this.cyl(r, r, len, col, x, y, z, rx, ry, rz, seg || 10); const m = U.mat4(x, y, z, rx, ry, rz, 1, 1, 1); const a = new THREE.Vector3(0, len / 2, 0).applyMatrix4(m), b = new THREE.Vector3(0, -len / 2, 0).applyMatrix4(m); this.sphere(r, r, r, col, a.x, a.y, a.z); return this.sphere(r, r, r, col, b.x, b.y, b.z); }
     // cylinder along Y from y0 to y1 (tapered r0 -> r1), at x,z; optional rotation
     cyl(r0, r1, len, col, x, y, z, rx, ry, rz, seg) {
-      const g = new THREE.CylinderGeometry(r1, r0, len, seg || 10, 1);
+      const rr = Math.max(Math.abs(r0), Math.abs(r1));
+      let sg = seg || 10;
+      if (rr < 0.025) sg = Math.min(sg, 5); else if (rr < 0.06) sg = Math.min(sg, 8);
+      if (U.lowDetail) sg = Math.max(5, Math.round(sg * 0.7));
+      const g = new THREE.CylinderGeometry(r1, r0, len, sg, 1);
       this.add(g, col, U.mat4(x, y, z, rx, ry, rz, 1, 1, 1));
       g.dispose();
       return this;
     }
     lathe(profile, col, sx, sz, x, y, z, seg) {
-      const g = new THREE.LatheGeometry(profile.map((p) => new THREE.Vector2(p[0], p[1])), seg || 14);
+      const g = new THREE.LatheGeometry(profile.map((p) => new THREE.Vector2(p[0], p[1])), U.lowDetail ? Math.max(8, Math.round((seg || 14) * 0.65)) : seg || 14);
       this.add(g, col, U.mat4(x, y, z, 0, 0, 0, sx || 1, 1, sz || 1));
       g.dispose();
       return this;
@@ -434,6 +439,50 @@ window.MC = window.MC || {};
   }
   Merge.BOX = new THREE.BoxGeometry(1, 1, 1);
   Merge.SPH = new THREE.SphereGeometry(1, 14, 10);
+  Merge.SPH_S = new THREE.SphereGeometry(1, 9, 6);
+  Merge.SPH_XS = new THREE.SphereGeometry(1, 6, 4);
   Merge.SPH_HI = new THREE.SphereGeometry(1, 22, 16);
   U.Merge = Merge;
+  // GTA-style objective marker: soft light column that fades upward, ground ring, bobbing chevron.
+  // Fades out when the camera gets close so it never floods the screen.
+  let markerTex = null;
+  function columnTex() {
+    if (markerTex) return markerTex;
+    const c = document.createElement('canvas'); c.width = 4; c.height = 128;
+    const x = c.getContext('2d'), g = x.createLinearGradient(0, 128, 0, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.15, 'rgba(255,255,255,0.45)'); g.addColorStop(0.6, 'rgba(255,255,255,0.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 4, 128);
+    markerTex = new THREE.CanvasTexture(c);
+    return markerTex;
+  }
+  U.Marker = class {
+    constructor(scene, color) {
+      this.g = new THREE.Group(); this.g.visible = false; scene.add(this.g);
+      const add = (geo, opa) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: opa, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.userData.base = opa; this.g.add(m); return m; };
+      this.col = add(new THREE.CylinderGeometry(1, 1, 7, 24, 1, true), 0.55); this.col.material.map = columnTex(); this.col.position.y = 3.5;
+      const rg = new THREE.RingGeometry(0.86, 1, 40); rg.rotateX(-Math.PI / 2);
+      this.ring = add(rg, 0.85); this.ring.position.y = 0.06;
+      const dg = new THREE.CircleGeometry(0.86, 40); dg.rotateX(-Math.PI / 2);
+      this.disc = add(dg, 0.16); this.disc.position.y = 0.05;
+      const cg = new THREE.ConeGeometry(0.42, 0.75, 4); cg.rotateX(Math.PI);
+      this.chev = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ color, fog: false })); this.g.add(this.chev);
+      this.r = 1;
+    }
+    setColor(c) { this.g.traverse((o) => { if (o.material) o.material.color.set(c); }); }
+    show(x, y, z, r) { this.g.visible = true; this.g.position.set(x, y || 0, z); this.r = r || 1.6; this.col.scale.set(this.r, 1, this.r); this.ring.scale.setScalar(this.r); this.disc.scale.setScalar(this.r); }
+    hide() { this.g.visible = false; }
+    update(t, cam) {
+      if (!this.g.visible) return;
+      const p = this.g.position, d = Math.hypot(cam.position.x - p.x, cam.position.z - p.z);
+      const near = Math.min(1, Math.max(0.08, (d - this.r * 0.7) / (this.r * 3 + 4)));
+      this.col.material.opacity = this.col.userData.base * near;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
+      this.ring.material.opacity = this.ring.userData.base * (0.65 + pulse * 0.35);
+      this.ring.scale.setScalar(this.r * (1 + pulse * 0.04));
+      this.chev.position.y = 2.6 + Math.sin(t * 2.4) * 0.25 + Math.min(4, d * 0.02);
+      this.chev.rotation.y = t * 1.6;
+      const cs = Math.min(3, 1 + d / 60); this.chev.scale.setScalar(cs);
+    }
+  };
+
 })();

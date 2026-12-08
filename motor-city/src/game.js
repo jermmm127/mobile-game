@@ -311,7 +311,7 @@
     const m = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(1, 0.9, 0.7) }, night: { value: 0 } },
-      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w * 0.99999; }',
       fragmentShader: 'uniform vec3 top; uniform vec3 hor; uniform vec3 sun; uniform vec3 sunCol; uniform float night; varying vec3 vP;' +
         'float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }' +
         'void main(){ float y = max(vP.y, 0.0); vec3 c = mix(hor, top, pow(y, 0.55));' +
@@ -331,6 +331,7 @@
       const a = Math.random() * Math.PI * 2, d = 500 + Math.random() * 600;
       s.userData = { a, d, y: 220 + Math.random() * 180, v: 0.004 + Math.random() * 0.006 };
       s.scale.set(380 + Math.random() * 300, 140 + Math.random() * 80, 1);
+      s.userData.sx = s.scale.x; s.userData.sy = s.scale.y; s.renderOrder = -0.5;
       scene.add(s); clouds.push(s);
     }
     // street-lamp glow halos
@@ -356,16 +357,17 @@
     const sunUp = Math.sin(((t - 6) / 12) * Math.PI); // 1 at noon, <0 at night
     const day = U.clamp(sunUp * 1.6 + 0.2, 0, 1);
     G.dayLight = day;
+    if (G.renderer) G.renderer.toneMappingExposure = G.expBase * (1.0 + (1 - day) * 0.55);
     const dusk = U.clamp(1 - Math.abs(sunUp) * 4, 0, 1) * (sunUp > -0.3 ? 1 : 0);
     sky.copy(NIGHT).lerp(DAY, day).lerp(DUSK, dusk * 0.6);
     zen.copy(ZNIGHT).lerp(ZDAY, day).lerp(ZDUSK, dusk * 0.5);
     MC.scene.background = sky;
     MC.scene.fog.color.copy(sky);
     const br = G.settings.bright || 1;
-    sun.intensity = (0.1 + day * 0.62) * br;
-    sun.color.setHSL(0.09, 0.25 + dusk * 0.6, 0.62 + day * 0.28);
-    hemi.intensity = (0.3 + day * 0.34) * br + (br > 1 ? (br - 1) * 0.25 * (1 - day) : 0);
-    hemi.color.setHSL(0.58, 0.45, 0.55 + day * 0.25);
+    sun.intensity = (0.16 + day * 0.56) * br;
+    if (day < 0.15) sun.color.setHSL(0.6, 0.35, 0.62); else sun.color.setHSL(0.09, 0.25 + dusk * 0.6, 0.62 + day * 0.28);
+    hemi.intensity = (0.4 + day * 0.24) * br + (br > 1 ? (br - 1) * 0.25 * (1 - day) : 0);
+    hemi.color.setHSL(0.6, 0.5 - day * 0.05, 0.55 + day * 0.25);
     hemi.groundColor.setHSL(0.08, 0.35, 0.2 + day * 0.15);
     const ang = ((t - 6) / 12) * Math.PI;
     const sx = Math.cos(ang), sy = Math.max(0.15, Math.sin(ang)), sz = 0.35;
@@ -376,9 +378,12 @@
       const u = skyDome.material.uniforms;
       u.top.value.copy(zen); u.hor.value.copy(sky); u.sun.value.set(Math.cos(ang), Math.sin(ang), sz); u.night.value = 1 - day;
       u.sunCol.value.setHSL(0.08, 0.9, 0.55 + day * 0.3);
+      // keep clouds well inside the far plane (they used to get sliced into hard triangles)
+      const kf = Math.min(1, (G.camera.far * 0.8) / 1200);
       for (const c of clouds) {
         c.userData.a += c.userData.v * dt * 0.05;
-        c.position.set(G.camera.position.x + Math.sin(c.userData.a) * c.userData.d, c.userData.y, G.camera.position.z + Math.cos(c.userData.a) * c.userData.d);
+        c.position.set(G.camera.position.x + Math.sin(c.userData.a) * c.userData.d * kf, c.userData.y * kf, G.camera.position.z + Math.cos(c.userData.a) * c.userData.d * kf);
+        c.scale.set(c.userData.sx * kf, c.userData.sy * kf, 1);
         c.material.opacity = 0.25 + day * 0.65;
         c.material.color.copy(sky).lerp(new THREE.Color(1, 1, 1), 0.3 + day * 0.6);
       }
@@ -412,8 +417,12 @@
   };
   G.init = function (onProgress) {
     const canvas = document.getElementById('game');
+    { const q = G.settings.quality === 'auto' ? (MC.input.touch ? 'low' : 'high') : G.settings.quality; U.lowDetail = q === 'low'; }
     renderer = new THREE.WebGLRenderer({ canvas, antialias: !MC.input.touch, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
+    // filmic tone mapping: richer highlights, deeper colors (exposure tweaked via ?exp= for testing)
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    G.expBase = +(new URLSearchParams(location.search).get('exp') || 1.08); renderer.toneMappingExposure = G.expBase;
     scene = MC.scene = new THREE.Scene();
     sky = new THREE.Color(0x9cc4e4);
     scene.background = sky;
@@ -476,7 +485,7 @@
     for (let i = 0; i < M.lanes.length; i++) { /* lanes near player get early cars */ }
     nearSpawn(pl);
     clock = new THREE.Clock();
-    G.renderer = renderer; G.camera = camera;
+    G.renderer = renderer; G.camera = camera; G.scene = scene;
     daylight(0);
     renderer.render(scene, camera);
   };
@@ -494,7 +503,30 @@
     }
   }
 
+  // title-screen flyover: slow orbit over downtown at golden hour while the menu is up
+  let attractOn = false;
+  G.attract = function () {
+    attractOn = true;
+    const keepTod = G.tod, kx = MC.player.x, kz = MC.player.z, t0 = performance.now();
+    G.tod = 18.2;
+    G._attractRestore = () => { G.tod = keepTod; MC.player.x = kx; MC.player.z = kz; MC.city.cull(kx, kz, G.far); };
+    const cx = M.X(7), cz = M.Z(10) + 20;
+    const step = (now) => {
+      if (!attractOn) return;
+      requestAnimationFrame(step);
+      const t = (now - t0) / 1000, a = 0.6 + t * 0.035;
+      camera.position.set(cx + Math.sin(a) * 190, 62 + Math.sin(t * 0.13) * 10, cz + Math.cos(a) * 190);
+      camera.lookAt(cx + Math.sin(a + 1.4) * 40, 22, cz + Math.cos(a + 1.4) * 40);
+      MC.player.x = camera.position.x; MC.player.z = camera.position.z;
+      G.tod = 18.2; daylight(0);
+      if ((t * 4 | 0) !== step.k) { step.k = t * 4 | 0; MC.city.cull(camera.position.x, camera.position.z, G.far); }
+      renderer.render(scene, camera);
+    };
+    requestAnimationFrame(step);
+  };
+  G.stopAttract = function () { if (attractOn) { attractOn = false; G._attractRestore && G._attractRestore(); } };
   G.start = function () {
+    G.stopAttract();
     G.running = true;
     MC.story.begin();
     MC.audio.unlock();
@@ -571,6 +603,7 @@
     if (cullT <= 0) { cullT = 0.25; MC.city.cull(pl.x, pl.z, G.far); }
     daylight(dt);
     updatePrompt();
+    MC.story.updateBeacon && MC.story.updateBeacon(G.time, camera);
     MC.hud.update(dt);
     const ob = document.getElementById('objective'); const ol = MC.story.missionLabel || ''; if (ob._t !== ol) { ob._t = ol; ob.textContent = ol; ob.style.display = ol ? 'block' : 'none'; }
     renderer.render(scene, camera);

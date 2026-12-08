@@ -78,6 +78,13 @@ body.scoped #scope { display: block; } body.scoped #xhair { display: none !impor
 .panel h2 { margin: 0 0 12px; font-size: 22px; color: var(--accent); letter-spacing: 1px; }
 .panel h3 { margin: 12px 0 8px; font-size: 13px; opacity: .7; letter-spacing: 2px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.wcell svg { width: 70%; height: 30px; margin: 4px auto 2px; display: block; fill: #e9e9ee; filter: drop-shadow(0 2px 2px rgba(0,0,0,.6)); }
+.wcell.sel svg { fill: var(--accent); }
+.wcell small i { font-style: normal; color: #fff; opacity: 1; }
+.ammoBar { height: 3px; margin: 3px 10px 0; background: rgba(255,255,255,.1); border-radius: 2px; overflow: hidden; } .ammoBar div { height: 100%; background: var(--accent); }
+.wcell.locked { opacity: .45; cursor: default; } .wcell.locked svg { fill: #777; } .lockTxt { font-size: 10px !important; }
+#inventory .panel { width: min(760px, 94vw) !important; }
+@media (max-height: 520px) { #inventory .panel { padding: 12px 14px; max-height: 96vh; } #inventory .panel h2 { font-size: 24px; margin-bottom: 4px; } .icell { padding: 6px 4px; } .icell b { font-size: 20px; } .wcell svg { height: 22px; margin: 2px auto 0; } .grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; } .icell button { padding: 4px 8px; } }
 .icell { position: relative; background: rgba(255,255,255,0.06); border: 2px solid transparent; border-radius: 6px; padding: 10px 6px; text-align: center; cursor: pointer; display: flex; flex-direction: column; gap: 3px; font-family: Arial; font-weight: bold; }
 .icell b { font-size: 28px; } .icell span { font-size: 12px; } .icell small { font-size: 11px; opacity: .65; } .icell em { position: absolute; left: 6px; top: 4px; font-size: 10px; opacity: .5; font-style: normal; }
 .icell.sel { border-color: var(--accent); background: rgba(255,204,51,0.15); }
@@ -223,7 +230,8 @@ body, #hud, .panel, #dialogBox, .bubble, #prompt, #toast { font-family: var(--ui
 .navMark i { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
 .navMark span { background: rgba(10,12,16,0.6); padding: 2px 7px; border-radius: 4px; }
 .navMark em { font-style: normal; color: var(--accent); margin-left: 5px; }
-.navMark.edge span { display: none; }
+.navMark.edge span, .navMark.mini span { display: none; }
+.navMark.mini i { width: 18px; height: 18px; font-size: 10px; opacity: .85; }
 .navMark.edge i { animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { transform: scale(1.18); } }
 #navPop { position: fixed; left: calc(16px + var(--sl)); top: 34%; display: flex; flex-direction: column; gap: 6px; z-index: 4; pointer-events: none; }
@@ -258,7 +266,11 @@ body.touch #carCard.on { transform: none; }
 .mapBody { position: relative; flex: 1; min-height: 0; display: flex; }
 #bigmapCanvas { border-radius: 8px; touch-action: none; cursor: grab; }
 #mapLegend { position: absolute; right: 8px; top: 8px; max-height: calc(100% - 16px); overflow: auto; width: 250px; background: rgba(10,12,16,0.88); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 600 13px var(--ui); }
-@media (max-width: 760px) { #mapLegend { display: none; } #mapLegend.open { display: block; width: 210px; } }
+#mapLegend.shut { display: none; }
+@media (max-width: 900px), (max-height: 520px) { #mapLegend { display: none; } #mapLegend.open { display: block; width: 220px; } }
+.lg.tog { cursor: pointer; border-radius: 6px; padding: 1px 4px; margin-left: -4px; transition: opacity .15s, background .15s; }
+.lg.tog:hover { background: rgba(255,255,255,.07); }
+.lg.tog.off { opacity: .35; text-decoration: line-through; }
 .lgTitle { font: 20px var(--disp); letter-spacing: 1.5px; color: var(--accent); margin-bottom: 6px; }
 .lg { display: flex; align-items: center; gap: 8px; margin: 4px 0; line-height: 1.15; }
 .lg b { flex: 0 0 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; border: 1.5px solid #fff; font-weight: 400; }
@@ -377,10 +389,42 @@ body.touch.driving #bCrouch { display: none; }
   .phGrid { grid-template-columns: repeat(6, 1fr); gap: 8px 4px; } .phHero { padding: 2px 0 4px; } .phTime { font-size: 26px; }
   .phApp i { width: 40px; height: 40px; font-size: 21px; } #phoneStatus { padding: 5px 16px 2px; }
 }
+
+/* ---- post look: vignette + light grade ---- */
+#grade { position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 55%, rgba(0,0,0,.28) 85%, rgba(0,0,0,.5) 100%); }
+body:not(.touch) canvas#game { filter: saturate(1.16) contrast(1.05); }
+body.photo #grade { background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 60%, rgba(0,0,0,.35) 100%); }
+
+/* ---- title screen ---- */
+body.onTitle #hud, body.onTitle #tbWrap, body.onTitle #bPause, body.onTitle #joy, body.onTitle #navLayer, body.onTitle #navPop, body.onTitle #grade { display: none !important; }
+#start { background: radial-gradient(ellipse at 50% 30%, #3a1f2e 0%, #0b0b12 70%); transition: background 1.2s; }
+#start.live { background: linear-gradient(90deg, rgba(6,6,10,.88) 0%, rgba(6,6,10,.55) 42%, rgba(6,6,10,0) 75%), linear-gradient(0deg, rgba(6,6,10,.7) 0%, rgba(6,6,10,0) 35%); align-items: flex-start; }
+#start::before, #start::after { content: ''; position: absolute; left: 0; right: 0; height: 6vh; background: #000; transition: transform 1s; }
+#start::before { top: 0; transform: translateY(-100%); } #start::after { bottom: 0; transform: translateY(100%); }
+#start.live::before, #start.live::after { transform: none; }
+.stInner { display: flex; flex-direction: column; align-items: center; max-width: 560px; }
+#start.live .stInner { align-items: flex-start; text-align: left; margin-left: max(6vw, calc(16px + var(--sl))); animation: stIn .9s ease-out both; }
+@keyframes stIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: none; } }
+.stKicker { font: 700 12px var(--ui); letter-spacing: 6px; color: var(--accent); opacity: .9; margin-bottom: 4px; }
+#start.live .sub { margin-bottom: 14px; }
+.storyTag { font: 600 14px var(--ui); letter-spacing: 1px; color: #eee; margin: 0 0 22px; opacity: 1; display: flex; align-items: center; gap: 8px; }
+.storyTag span { background: var(--accent); color: #111; font-weight: 800; font-size: 11px; letter-spacing: 2px; padding: 2px 7px; border-radius: 3px; }
+.stBtns { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+#play { transition: transform .12s, box-shadow .12s; } #play:not(:disabled):hover { transform: translateY(-2px); box-shadow: 0 6px 0 #a07800, 0 10px 30px rgba(255,204,51,.35); }
+#newGame { margin-top: 0; }
+#startKeys { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; justify-content: center; opacity: 1; font-size: 12px; }
+#start.live #startKeys { justify-content: flex-start; }
+.kcard { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 10px; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; max-width: 520px; font: 600 12px var(--ui); color: #ddd; backdrop-filter: blur(4px); }
+.kcard b { color: var(--accent); letter-spacing: 2px; font-size: 11px; width: 100%; }
+kbd { display: inline-block; min-width: 20px; text-align: center; padding: 1px 5px; margin-right: 3px; border-radius: 4px; background: rgba(255,255,255,.14); border-bottom: 2px solid rgba(0,0,0,.4); font: 700 11px var(--ui); color: #fff; }
+body.touch .kcard:first-child { display: none; } body:not(.touch) .kcard:last-child { display: none; }
+#start .warn { margin-top: 14px; }
+@media (max-height: 460px) { #start h1 { font-size: 64px; } .stKicker { display: none; } .storyTag { margin-bottom: 12px; } #startKeys { margin-top: 12px; } #start .warn { display: none; } #start .sub { margin: 2px 0 8px; } }
 </style>
 </head>
-<body>
+<body class="onTitle">
 <canvas id="game"></canvas>
+<div id="grade"></div>
 <div id="touchLayer"></div>
 <div id="joy"><div id="joyKnob"></div></div>
 <div id="hud">
@@ -456,14 +500,20 @@ body.touch.driving #bCrouch { display: none; }
 </div></div>
 
 <div id="start">
-  <h1>MOTOR CITY</h1>
-  <div class="sub">AN OPEN-WORLD CRIME SANDBOX</div>
-  <div class="storyTag">STORY: EIGHT MILE TO SHELBY</div>
-  <button id="play" disabled>LOADING…</button>
-  <button id="newGame">New story (erase save)</button>
-  <div id="loading">Building the city…</div>
-  <div id="startKeys">PC: WASD · mouse · LMB shoot · RMB aim · F steal car · Q weapon wheel · Tab inventory · E buy · M map<br>Phone: left thumb moves, right thumb looks. Play in landscape.</div>
-  <div class="warn">Contains extreme cartoon violence and gore.</div>
+  <div class="stInner">
+    <div class="stKicker">DETROIT, MICHIGAN</div>
+    <h1>MOTOR CITY</h1>
+    <div class="sub">AN OPEN-WORLD CRIME SANDBOX</div>
+    <div class="storyTag"><span>STORY</span> Eight Mile to Shelby · 35 missions</div>
+    <div class="stBtns"><button id="play" disabled>LOADING…</button><button id="newGame">New story</button></div>
+    <div id="loading">Building the city…</div>
+    <div id="startKeys">
+      <div class="kcard"><b>PC</b><span><kbd>WASD</kbd> move</span><span><kbd>Mouse</kbd> aim / shoot</span><span><kbd>F</kbd> car</span><span><kbd>E</kbd> use</span><span><kbd>T</kbd> phone</span><span><kbd>Q</kbd> weapons</span><span><kbd>M</kbd> map</span></div>
+      <div class="kcard"><b>PHONE</b><span>Left thumb moves</span><span>Right thumb looks</span><span>Play in landscape</span></div>
+    </div>
+    <div class="warn">Contains extreme cartoon violence and gore.</div>
+  </div>
+</div>
 </div>
 
 <script src="lib/three.min.js"></script>
@@ -503,9 +553,10 @@ body.touch.driving #bCrouch { display: none; }
       b.disabled = false; b.textContent = MC.story.hasSave() ? 'CONTINUE' : 'PLAY';
       if (MC.story.hasSave()) { const ng = document.getElementById('newGame'); ng.style.display = 'inline-block'; ng.onclick = function () { MC.story.newGame(); MC.player.cash = 600; location.reload(); }; }
       document.getElementById('loading').textContent = '';
+      MC.game.attract(); document.getElementById('start').classList.add('live');
       b.onclick = function () {
         if (MC.input.touch) document.getElementById('touchLayer').addEventListener('touchstart', function () { if (MC.story.cutscene) MC.input.pressed.Enter = true; }, { passive: true });
-        document.getElementById('start').style.display = 'none';
+        document.getElementById('start').style.display = 'none'; document.body.classList.remove('onTitle');
         MC.game.start();
         if (!MC.input.touch) { const c = document.getElementById('game'); c.requestPointerLock && c.requestPointerLock(); }
         else if (document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen().catch(function () {}); }

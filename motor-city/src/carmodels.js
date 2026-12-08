@@ -92,7 +92,7 @@
     const R = Math.PI / 2, rc = o.rimCol || chromeCol, rr = r * (o.bike ? 0.78 : 0.66);
     // tire (rounded cross-section, revolved), axis along X
     const prof = [[rr, -w / 2], [r * 0.94, -w / 2], [r, -w * 0.32], [r, w * 0.32], [r * 0.94, w / 2], [rr, w / 2]].map((p) => new THREE.Vector2(p[0], p[1]));
-    const tg = new THREE.LatheGeometry(prof, 22);
+    const tg = new THREE.LatheGeometry(prof, U.lowDetail ? 14 : 22);
     m.add(tg, 0x141414, U.mat4(0, 0, 0, 0, 0, R)); tg.dispose();
     if (o.whitewall) for (const s of [-1, 1]) m.cyl(r * 0.86, r * 0.86, 0.006, 0xf2f2f2, s * (w / 2 + 0.002), 0, 0, 0, 0, R, 22);
     // barrel + brake disc + caliper
@@ -138,8 +138,8 @@
     sh.moveTo(pts[0][0], pts[0][1]);
     for (let k = 1; k < pts.length; k++) sh.lineTo(pts[k][0], pts[k][1]);
     const b = bevel === undefined ? 0.05 : bevel;
-    const g = new THREE.ExtrudeGeometry(sh, { depth: Math.max(0.01, width - 2 * b), bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelSegments: segs || 3, curveSegments: 6 });
-    m.add(g, col, U.mat4(x0 + width / 2 - b, 0, 0, 0, -Math.PI / 2, 0));
+    const g = new THREE.ExtrudeGeometry(sh, { depth: Math.max(0.01, width - 2 * b), bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: segs || 3, curveSegments: 6 });
+    m.add(g, col, U.mat4(x0 + width - b, 0, 0, 0, -Math.PI / 2, 0));
     g.dispose();
   }
   // a box strut between two (z,y) points at a given x
@@ -154,7 +154,7 @@
     const zf = L / 2, zr = -L / 2, cl = T.style === 'bus' ? 0.45 : 0.3;
     const dark = 0x161618, trim = T.chrome ? chromeCol : 0x1e1e20;
     const st = T.style;
-    const nose = st === 'sports' ? 0.25 : st === 'fastback' || st === 'coupe' || st === 'convertible' ? 0.14 : st === 'boxy' || st === 'van' || st === 'bus' ? 0.0 : 0.08;
+    const nose = st === 'sports' ? 0.1 : st === 'fastback' || st === 'coupe' || st === 'convertible' ? 0.14 : st === 'boxy' || st === 'van' || st === 'bus' ? 0.0 : 0.08;
     const zw = zf - hood, zroof0 = zw - ws, zroof1 = zroof0 - roof, zrear = zroof1 - rw;
     const lowerCol = T.police ? 0xf2f2f2 : color;
     const hollow = !(st === 'van' || st === 'bus');
@@ -166,18 +166,27 @@
     else if (st === 'convertible') lower.push([zroof1 - 0.2, belt], [zrear, deck], [zr + 0.15, deck - 0.03], [zr, deck - 0.15], [zr, cl + 0.16]);
     else lower.push([zrear, deck], [zr + 0.15, deck - 0.03], [zr, deck - 0.15], [zr, cl + 0.16]);
     extrude(m, lower, W, lowerCol, -W / 2, st === 'bus' ? 0.04 : 0.08, 3);
+    const top = lower.filter((p) => p[1] > cl + 0.2).sort((p, q) => p[0] - q[0]);
+    const bodyH = (z) => {
+      if (z <= top[0][0]) return top[0][1];
+      for (let k = 1; k < top.length; k++) if (z <= top[k][0]) { const a = top[k - 1], b = top[k], t = (z - a[0]) / Math.max(1e-3, b[0] - a[0]); return Math.max(a[1], b[1]) > 5 ? 9 : a[1] + (b[1] - a[1]) * t; }
+      return top[top.length - 1][1];
+    };
     // character line along the flank + wheel arch flares
     const wzF = st === 'bus' ? L / 2 - 1.6 : L / 2 - T.wr - 0.42, wzR = st === 'bus' ? -L / 2 + 2.2 : -(L / 2 - T.wr - 0.45);
     for (const s of [-1, 1]) {
       m.box(0.012, 0.025, L - 0.9, U.mul(lowerCol, 0.82), s * (W / 2 + 0.006), belt - 0.18, 0.05);
       for (const z of [wzF, wzR]) {
+        if (bodyH(z) < 2 * T.wr + 0.14) continue;
         const tg = new THREE.TorusGeometry(T.wr + 0.06, 0.045, 6, 16, Math.PI);
-        m.add(tg, T.style === 'boxy' || T.cls === 'Pickup' ? 0x1a1a1a : U.mul(lowerCol, 0.6), U.mat4(s * (W / 2 - 0.01), T.wr, z, 0, Math.PI / 2, 0, 1, 1, 1)); tg.dispose();
+        // squash the flare so it never pokes above a low hood / deck
+        const fy = U.clamp((bodyH(z) - 0.06 - T.wr) / (T.wr + 0.06), 0.35, 1);
+        m.add(tg, T.style === 'boxy' || T.cls === 'Pickup' ? 0x1a1a1a : U.mul(lowerCol, 0.6), U.mat4(s * (W / 2 - 0.01), T.wr, z, 0, Math.PI / 2, 0, 1, fy, 1)); tg.dispose();
         m.box(0.03, 0.02, 0.02, 0x0a0a0a, s * (W / 2), T.wr, z); // arch shadow anchor
       }
     }
     // inner wheel-well darkness so tyres read as recessed
-    for (const s of [-1, 1]) for (const z of [wzF, wzR]) m.cyl(T.wr + 0.04, T.wr + 0.04, 0.02, 0x080808, s * (W / 2 - 0.3), T.wr, z, 0, 0, Math.PI / 2, 14);
+    for (const s of [-1, 1]) for (const z of [wzF, wzR]) { if (bodyH(z) < 2 * T.wr + 0.14) continue; const wr2 = Math.min(T.wr + 0.04, bodyH(z) - T.wr - 0.05); m.cyl(wr2, wr2, 0.02, 0x080808, s * (W / 2 - 0.3), T.wr, z, 0, 0, Math.PI / 2, 14); }
 
     const out = { cl, zw, zroof0, zroof1, zrear, cw, hollow };
     if (!hollow) {
@@ -248,10 +257,12 @@
       im.add(swg, 0x111111, U.mat4(0.36, belt + 0.24, zw - 0.52, -0.95, 0, 0)); swg.dispose();
       im.cyl(0.025, 0.025, 0.25, 0x111111, 0.36, belt + 0.17, zw - 0.42, -0.95 + Math.PI / 2 + 0.6, 0, 0, 6);
       im.box(0.18, 0.12, Math.min(1.0, roof * 0.7), 0x1c1c1f, 0, belt + 0.06, zroof0 - 0.4);
+      // seats stand on the floor (not the beltline) and are squashed to fit under low roofs
+      const sBase = cl + 0.15, sk = U.clamp((H - 0.1 - sBase) / 0.9, 0.55, 1);
       const seat = (x, z, wdt) => {
-        im.box(wdt, 0.6, 0.11, seatC, x, belt + 0.22, z, -0.18, 0, 0);
-        im.box(wdt * 0.55, 0.16, 0.1, seatC, x, belt + 0.6, z - 0.06, -0.12, 0, 0);
-        im.box(wdt, 0.1, 0.45, U.mul(seatC, 0.9), x, belt - 0.02, z + 0.24);
+        im.box(wdt, 0.12, 0.45, U.mul(seatC, 0.9), x, sBase + 0.2 * sk, z + 0.24);
+        im.box(wdt, 0.6 * sk, 0.11, seatC, x, sBase + 0.56 * sk, z, -0.18, 0, 0);
+        im.box(wdt * 0.55, 0.15 * sk, 0.1, seatC, x, sBase + 0.86 * sk, z - 0.08, -0.12, 0, 0);
       };
       const fz = zroof0 - (conv ? 0.15 : 0.62);
       seat(0.36, fz, 0.44); seat(-0.36, fz, 0.44);
@@ -276,16 +287,16 @@
       const hx = s * (W / 2 - (st === 'boxy' ? 0.3 : 0.27));
       if (st === 'boxy') { m.cyl(0.12, 0.12, 0.04, chromeCol, hx, hlY, zf + 0.0, Math.PI / 2, 0, 0, 14); lm.cyl(0.1, 0.1, 0.05, 0xfff7e0, hx, hlY, zf + 0.005, Math.PI / 2, 0, 0, 14); }
       else {
-        m.box(0.38, 0.13, 0.04, 0x202024, hx, hlY, zf - 0.02);
-        lm.box(0.16, 0.08, 0.05, 0xfffaf0, hx - s * 0.08, hlY, zf - 0.005);
-        lm.box(0.1, 0.07, 0.05, 0xf0f6ff, hx + s * 0.08, hlY, zf - 0.005);
-        if (T.led || T.cls === 'Sports' || T.cls === 'Luxury SUV') lm.box(0.34, 0.018, 0.05, 0xe8f4ff, hx, hlY - 0.065, zf - 0.0);
+        m.box(0.38, 0.13, 0.04, 0x202024, hx, hlY, zf + 0.0);
+        lm.box(0.16, 0.08, 0.05, 0xfffaf0, hx - s * 0.08, hlY, zf + 0.012);
+        lm.box(0.1, 0.07, 0.05, 0xf0f6ff, hx + s * 0.08, hlY, zf + 0.012);
+        if (T.led || T.cls === 'Sports' || T.cls === 'Luxury SUV') lm.box(0.34, 0.018, 0.05, 0xe8f4ff, hx, hlY - 0.065, zf + 0.012);
       }
       lm.box(0.08, 0.05, 0.03, 0xfff0c0, s * (W / 2 - 0.25), cl + 0.12, zf + 0.04);  // fog
       // taillights
-      m.box(0.34, 0.13, 0.04, 0x1a0505, s * (W / 2 - 0.25), deck - 0.15, zr + 0.02);
-      lm.box(0.3, 0.09, 0.05, 0xd00a0a, s * (W / 2 - 0.25), deck - 0.15, zr + 0.005);
-      lm.box(0.08, 0.05, 0.05, 0xf4f4f4, s * (W / 2 - 0.45), deck - 0.2, zr + 0.004);
+      m.box(0.34, 0.13, 0.04, 0x1a0505, s * (W / 2 - 0.25), deck - 0.15, zr + 0.0);
+      lm.box(0.3, 0.09, 0.05, 0xd00a0a, s * (W / 2 - 0.25), deck - 0.15, zr - 0.012);
+      lm.box(0.08, 0.05, 0.05, 0xf4f4f4, s * (W / 2 - 0.45), deck - 0.2, zr - 0.012);
       // door handles (flush)
       m.box(0.012, 0.025, 0.13, T.chrome ? chromeCol : 0x111111, s * (W / 2 + 0.006), belt - 0.1, zroof0 - 0.3);
       if (st === 'sedan' || st === 'suv' || st === 'boxy' || st === 'hatch') m.box(0.012, 0.025, 0.13, T.chrome ? chromeCol : 0x111111, s * (W / 2 + 0.006), belt - 0.1, (zroof0 + zroof1) / 2 - 0.25);
@@ -294,7 +305,7 @@
       if (st === 'sedan' || st === 'suv' || st === 'hatch' || st === 'boxy') m.box(0.006, belt - cl - 0.15, 0.012, 0x0a0a0a, s * (W / 2 + 0.004), (belt + cl) / 2 + 0.05, (zroof0 + zroof1) / 2);
       m.box(0.02, 0.07, L - 1.6, 0x111111, s * (W / 2 + 0.004), cl + 0.05, 0);       // side skirt
     }
-    if (T.led || T.ev || st === 'fastback') lm.box(W * 0.62, 0.025, 0.04, 0xd00a0a, 0, deck - 0.1, zr + 0.012);
+    if (T.led || T.ev || st === 'fastback') lm.box(W * 0.62, 0.025, 0.04, 0xd00a0a, 0, deck - 0.1, zr - 0.01);
     if (T.chrome) m.box(W - 0.1, 0.03, 0.03, chromeCol, 0, belt - 0.05, zr + 0.02);
     // ---- extras
     if (T.scoop) { m.box(0.5, 0.08, 0.6, 0x111111, 0, belt - nose * 0.4 + 0.02, zf - hood * 0.5); m.box(0.4, 0.05, 0.02, 0x050505, 0, belt - nose * 0.4 + 0.04, zf - hood * 0.5 + 0.3); }

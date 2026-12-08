@@ -41,10 +41,7 @@
   let beacon = null, ring = null, cpRing = null;
   L.marker = null;
   function makeMarkers(scene) {
-    beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 60, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0x4cc9f0, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    beacon.position.y = 30; beacon.visible = false; scene.add(beacon);
-    ring = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.12, 6, 28), new THREE.MeshBasicMaterial({ color: 0x4cc9f0, transparent: true, opacity: 0.75 }));
-    ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
+    beacon = new U.Marker(scene, 0x4cc9f0);
     cpRing = new THREE.Mesh(new THREE.TorusGeometry(5.5, 0.35, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
     cpRing.visible = false; scene.add(cpRing);
   }
@@ -52,7 +49,7 @@
     opts = opts || {};
     L.marker = { x, z, label, icon: opts.icon || '◆', color: opts.color || '#4cc9f0', small: opts.small, follow: opts.follow, temp: opts.temp, arrive: opts.arrive };
     const col = new THREE.Color(opts.color || '#4cc9f0');
-    beacon.material.color.copy(col); ring.material.color.copy(col);
+    beacon.setColor(col);
   }
   function clearMarker() { L.marker = null; }
   L.setMarker = setMarker; L.clearMarker = clearMarker;
@@ -61,11 +58,8 @@
     if (mk && mk.follow) { const f = mk.follow; if (f.removed || f.wrecked || MC.player.inCar === f) { L.marker = mk = null; } else { mk.x = f.x; mk.z = f.z; } }
     if (mk && mk.temp !== undefined) { mk.temp -= dt; if (mk.temp <= 0) L.marker = mk = null; }
     if (mk && mk.arrive && Math.hypot(MC.player.x - mk.x, MC.player.z - mk.z) < 12) { MC.hud.toast('Arrived: ' + mk.label, 1200); L.marker = mk = null; }
-    beacon.visible = ring.visible = !!mk && !L.race;
-    if (mk) {
-      beacon.position.set(mk.x, 30, mk.z); ring.position.set(mk.x, M.groundH(mk.x, mk.z) + 0.2 + Math.sin(MC.game.time * 3) * 0.1, mk.z);
-      beacon.scale.set(mk.small ? 0.5 : 1, 1, mk.small ? 0.5 : 1); ring.scale.setScalar(mk.small ? 0.6 : 1);
-    }
+    if (mk && !L.race) { beacon.show(mk.x, M.groundH(mk.x, mk.z), mk.z, mk.small ? 1.2 : 2.2); beacon.update(MC.game.time, MC.game.camera); }
+    else beacon.hide();
   }
 
   // ------------------------------------------------------------------ GPS route along the street grid

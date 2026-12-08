@@ -805,11 +805,16 @@
     const o = M.RW / 2 + M.SW;
     return { x0: M.X(i) + o, z0: M.Z(j) + o, x1: M.X(i + 1) - o, z1: M.Z(j + 1) - o };
   }
+  const shopCount = {}, shopSeen = {};
   function shopPick(r, district) {
     const list = district === 'greektown' ? ['bar', 'diner', 'bar', 'store', 'diner', 'pawn', 'clothes', 'barber']
       : district === 'downtown' ? ['lobby', 'bar', 'diner', 'store', 'lobby', 'clothes', 'gym']
         : ['store', 'diner', 'bar', 'store', 'pawn', 'diner', 'store', 'bar', 'store', 'clothes', 'barber', 'gym'];
-    return r.pick(list);
+    // lifestyle shops are destinations, not filler: keep a handful spread over the city
+    let t = r.pick(list);
+    const cap = { clothes: 9, barber: 9, gym: 7 }[t];
+    if (cap) { const n = (shopSeen[t] = (shopSeen[t] || 0) + 1); if ((shopCount[t] || 0) >= cap || n % 2) t = ['store', 'diner', 'bar', 'store'][n % 4]; else shopCount[t] = (shopCount[t] || 0) + 1; } // no extra RNG draws: the layout (and story spots) must stay identical
+    return t;
   }
   function signFor(type, r) {
     switch (type) {
@@ -1424,8 +1429,9 @@
     }
     [g.mesh(mats.road), gi.mesh(mats.inter), gw.mesh(mats.walk), walkTop.mesh(mats.walk)].forEach((m) => scene.add(m));
     // ground plane
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshLambertMaterial({ color: 0x4a5a3a }));
-    ground.rotation.x = -Math.PI / 2; ground.position.set(M.W / 2, -0.02, M.H / 2);
+    // sits well below the roads and is depth-pushed back so it can never z-fight with them on low-precision GPUs
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshLambertMaterial({ color: 0x4a5a3a, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.set(M.W / 2, -0.12, M.H / 2);
     scene.add(ground);
     // edges: tree belts around the outside
     const belt = new Geo(false);
