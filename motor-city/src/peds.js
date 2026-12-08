@@ -158,6 +158,7 @@
         }
         return;
       }
+      { const pl = MC.player, far = Math.abs(this.x - pl.x) + Math.abs(this.z - pl.z) > (MC.U.lowDetail ? 95 : 150); c.group.visible = !far; }
       if (c.dead) {
         this.y = MC.gore.groundY(this.x, this.z) - 0.02;
         c.updateDead(dt, this.y);

@@ -23,7 +23,7 @@
 
   S.init = function () {
     const C = MC.city, P = S.pois;
-    const add = (x, z, kind, name) => P.push({ x, z, kind, name, major: !(kind === 'store' || kind === 'diner' || kind === 'stash'), ...S.ICONS[kind] });
+    const add = (x, z, kind, name) => P.push({ x, z, kind, name, major: !(kind === 'store' || kind === 'diner' || kind === 'stash' || kind === 'pawn'), ...S.ICONS[kind] });
     for (const s of C.robSites) {
       const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
       if (s.kind === 'store' || s.kind === 'gas' || s.kind === 'pawn' || s.kind === 'bank') add(cx, cz, s.kind, s.name);
@@ -59,6 +59,7 @@
       const inside = MC.city.interiorAt(pl.x, pl.z);
       near = [];
       for (const p of S.pois) {
+        if (MC.hud.mapHidden && MC.hud.mapHidden(p.kind)) continue;
         const d = Math.hypot(p.x - pl.x, p.z - pl.z);
         if (d < (p.major ? 75 : 32) && d > 6 && !(inside && p.x > inside.x0 && p.x < inside.x1 && p.z > inside.z0 && p.z < inside.z1)) near.push({ p, d });
       }
@@ -71,7 +72,7 @@
       if (MC.story.marker) { const mk = MC.story.marker; near.unshift({ p: { x: mk.x, z: mk.z, kind: 'mission', name: mk.label || 'Mission', icon: '★', color: '#ffcc33' }, d: Math.hypot(mk.x - pl.x, mk.z - pl.z) }); }
       // pop-up for newly-close places
       for (const n of near) {
-        if (n.p.kind === 'buyer' || n.p.kind === 'owned' || n.p.kind === 'wp' || n.p.kind === 'mission' || n.d > 45) continue;
+        if (n.p.kind === 'buyer' || n.p.kind === 'owned' || n.p.kind === 'wp' || n.p.kind === 'mission' || n.d > 45 || !n.p.major) continue;
         const last = announced.get(n.p);
         if (last && G.time - last < 90) continue;
         announced.set(n.p, G.time);
@@ -81,6 +82,7 @@
     const w = window.innerWidth, h = window.innerHeight;
     for (let k = 0; k < 6; k++) {
       const el = marker(k);
+      if (k >= (MC.input.touch ? 4 : 5)) { el.style.display = 'none'; continue; }
       const n = near[k];
       if (!n || pl.dead) { el.style.display = 'none'; continue; }
       const p = n.p;
@@ -89,9 +91,18 @@
       const behind = v.z > 1;
       let sx = (v.x * 0.5 + 0.5) * w, sy = (-v.y * 0.5 + 0.5) * h;
       const off = behind || sx < 30 || sx > w - 30 || sy < 40 || sy > h - 40;
-      if (off) { if (behind) { sx = w - sx; sy = h - 90; } sx = U.clamp(sx, 60, w - 60); sy = U.clamp(sy, 150, h - 90); }
+      if (off) {
+        if (behind) { sx = w - sx; sy = h - 90; }
+        // keep edge arrows out of the HUD: minimap, money/weapon block, touch buttons
+        const touch = MC.input.touch;
+        sx = U.clamp(sx, touch ? 150 : 60, w - (touch ? 90 : 60));
+        sy = U.clamp(sy, touch ? 150 : 200, h - (touch ? 120 : 110));
+        if (!touch && sx < 240 && sy > h - 240) sy = h - 240;
+        if (touch && sx > w - 300 && sy > h - 210) sy = h - 210;
+      }
       el.style.display = 'flex';
       el.classList.toggle('edge', off);
+      el.classList.toggle('mini', !off && k >= 2 && p.kind !== 'mission' && p.kind !== 'wp');
       const d = Math.round(Math.hypot(p.x - pl.x, p.z - pl.z));
       const html = `<i style="background:${p.color}">${p.icon}</i><span>${p.name}<em>${d}m</em></span>`;
       if (el._h !== html) { el.innerHTML = html; el._h = html; }
@@ -102,9 +113,9 @@
   function showPop(html) {
     const el = document.createElement('div'); el.className = 'pop'; el.innerHTML = html;
     S.pop.appendChild(el);
-    while (S.pop.children.length > 3) S.pop.firstChild.remove();
-    setTimeout(() => el.classList.add('out'), 4200);
-    setTimeout(() => el.remove(), 4800);
+    while (S.pop.children.length > 2) S.pop.firstChild.remove();
+    setTimeout(() => el.classList.add('out'), 3200);
+    setTimeout(() => el.remove(), 3800);
     void popT;
   }
   S.showPop = showPop;

@@ -28,11 +28,24 @@
     const siteDoor = (s) => ({ x: (s.x0 + s.x1) / 2, z: s.z1 + 3 });
     PL.home = side(10, 4, 0.5);
     const food = C.interactions.filter((i) => i.kind === 'food');
+    // step out of a building onto the street side (the nearest wall can be the back wall, which used to
+    // drop mission markers in alleys between buildings)
+    const streetDist = (q) => Math.min(Math.abs(q.x - Math.round(q.x / M.P) * M.P), Math.abs(q.z - Math.round(q.z / M.P) * M.P));
     const outside = (p) => {
       const r = C.interiorAt(p.x, p.z);
       if (!r) return p;
-      const e = [[p.x - r.x0, -1, 0], [r.x1 - p.x, 1, 0], [p.z - r.z0, 0, -1], [r.z1 - p.z, 0, 1]].sort((a, b) => a[0] - b[0])[0];
-      return { x: e[1] ? (e[1] < 0 ? r.x0 - 3.5 : r.x1 + 3.5) : p.x, z: e[2] ? (e[2] < 0 ? r.z0 - 3.5 : r.z1 + 3.5) : p.z };
+      const cands = [[p.x - r.x0, -1, 0], [r.x1 - p.x, 1, 0], [p.z - r.z0, 0, -1], [r.z1 - p.z, 0, 1]].map((e) => ({ x: e[1] ? (e[1] < 0 ? r.x0 - 3.5 : r.x1 + 3.5) : p.x, z: e[2] ? (e[2] < 0 ? r.z0 - 3.5 : r.z1 + 3.5) : p.z, w: e[0] }));
+      const ok = cands.filter((q) => !M.pointBlocked(q.x, 1, q.z) && streetDist(q) < M.RW / 2 + M.SW + 2).sort((a, b) => a.w - b.w);
+      if (ok.length) {
+        // centre it on the sidewalk so the player isn't left standing on the kerb edge
+        const q = ok[0], gx = Math.round(q.x / M.P) * M.P, gz = Math.round(q.z / M.P) * M.P, sw = M.RW / 2 + M.SW * 0.5;
+        if (Math.abs(q.x - gx) <= Math.abs(q.z - gz)) return { x: gx + Math.sign(q.x - gx || 1) * sw, z: q.z };
+        return { x: q.x, z: gz + Math.sign(q.z - gz || 1) * sw };
+      }
+      const best = cands.sort((a, b) => streetDist(a) - streetDist(b))[0];
+      // snap onto the sidewalk of the closest street
+      const gx = Math.round(best.x / M.P) * M.P, gz = Math.round(best.z / M.P) * M.P, sw = M.RW / 2 + M.SW / 2;
+      return Math.abs(best.x - gx) < Math.abs(best.z - gz) ? { x: gx + Math.sign(best.x - gx || 1) * sw, z: best.z } : { x: best.x, z: gz + Math.sign(best.z - gz || 1) * sw };
     };
     const d = near(food, 760, 1060); PL.diner = outside({ x: d.x, z: d.z });
     const bay = C.autoBays.find((b) => b.first && b.x0 < 500) || C.autoBays[0];
@@ -219,18 +232,10 @@
 
   // ------------------------------------------------------------------ world objects: beacons, enemy markers
   let beacon, ring, scene;
-  function makeBeacon() {
-    const g = new THREE.CylinderGeometry(1.6, 1.6, 30, 20, 1, true);
-    beacon = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false }));
-    beacon.visible = false; scene.add(beacon);
-    ring = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.25, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffcc33 }));
-    ring.rotation.x = Math.PI / 2; ring.visible = false; scene.add(ring);
-  }
-  function showBeacon(x, z, r, big) {
-    beacon.visible = true; beacon.position.set(x, 15, z); beacon.scale.set(r / 1.6, 1, r / 1.6);
-    ring.visible = !!big; ring.position.set(x, 2.2, z); ring.scale.setScalar(big ? 1.4 : 1);
-  }
-  function hideBeacon() { if (beacon) { beacon.visible = false; ring.visible = false; } }
+  function makeBeacon() { beacon = new U.Marker(scene, 0xffcc33); ring = null; }
+  function showBeacon(x, z, r, big) { beacon.show(x, M.groundH(x, z), z, big ? r * 1.15 : r); }
+  function hideBeacon() { if (beacon) beacon.hide(); }
+  ST.updateBeacon = function (t, cam) { if (beacon) beacon.update(t, cam); };
   const tagMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
   const tagGeo = new THREE.ConeGeometry(0.18, 0.35, 6); tagGeo.rotateX(Math.PI);
   function tag(ped) { const m = new THREE.Mesh(tagGeo, tagMat); m.position.y = 2.35; m.userData.sharedGeo = true; ped.char.group.add(m); ped.storyTarget = true; }

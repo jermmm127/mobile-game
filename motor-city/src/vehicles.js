@@ -306,7 +306,7 @@
         w.m.rotation.x += (fwd / this.T.wr) * dt;
         if (w.front) w.m.rotation.y = this.steerVis * this.T.steer * 0.8;
       }
-      if (this.driverMesh) this.driverMesh.visible = !this.wrecked && !this.isPlayerCar && !!(this.driver && this.driver.inCar === this);
+      if (this.driverMesh) this.driverMesh.visible = !this.wrecked && !this.isPlayerCar && !!(this.driver && this.driver.inCar === this) && Math.abs(this.x - MC.player.x) + Math.abs(this.z - MC.player.z) < (MC.U.lowDetail ? 55 : 90);
       if (this.seat && !this.isBike && this.isPlayerCar && MC.player.inCar === this && this.driverMesh) {
         const ch = MC.player.char, g = ch.group, sc = MC.seatChar(ch, this.seat);
         g.visible = true;
