@@ -22,9 +22,152 @@
     P.x = M.X(7) + 8; P.z = M.Z(11) + M.P / 2; P.y = 0.15; P.h = Math.PI; P.camYaw = Math.PI;
     void s;
   };
+  // ------------------------------------------------------------------ crew: two playable leads you can switch between
+  MC.CREW_BASE = {
+    jerm: { female: false, skin: 0x8d5524, shirt: 0x2a2a30, top: 0x2a2a30, topStyle: 'hoodie', jacket: 0x8a1c1c, pants: 0x24324d, hair: 0x0f0f10, hairStyle: 'lineup', facial: 'beard', eyes: 0x2a1a0e, shoes: 0xf2f2f2, sole: 0xffffff, stripe: 0xc1121f, chain: true, watch: true, stud: true, earring: false, shoeStyle: 'sneaker', hat: null, glasses: null, shorts: false, backpack: null, muscle: 0.4, scale: 1.02 },
+    laisha: { female: true, skin: 0x6b4226, shirt: 0x6a2c91, top: 0x6a2c91, topStyle: 'tee', print: 0xd4a017, jacket: null, pants: 0x18181b, hair: 0x120c08, hairStyle: 'highpony', facial: null, eyes: 0x3a2414, shoes: 0xf2f2f2, sole: 0xffffff, stripe: 0x9b5de5, hoops: 0xe8c050, nails: 0xff5d8f, bracelet: 0xe8c050, watch: false, chain: false, earring: false, shoeStyle: 'sneaker', hat: null, glasses: null, shorts: false, backpack: null, scale: 0.96 },
+  };
+  const CREW = (P.crew = { active: 'jerm', keys: ['jerm', 'laisha'], names: { jerm: 'Jerm', laisha: 'Laisha' }, full: { jerm: 'Jeremy "Jerm" Coleman', laisha: 'Ma\'laisha "Laisha" Price' }, st: {}, idle: null, swap: null, lock: null });
+  const CREW_SAVE = 'motorcity.crew.v1';
+  P.other = () => (CREW.active === 'jerm' ? 'laisha' : 'jerm');
+  P.crewName = (k) => CREW.names[k || CREW.active];
+  function freshInv() {
+    const inv = {};
+    for (const id of MC.weapons.ORDER) { const d = MC.weapons.DEFS[id]; inv[id] = { owned: d.owned !== false, mag: d.mag || 0, reserve: d.reserve || 0 }; }
+    return inv;
+  }
+  P.crewSave = function () {
+    try {
+      CREW.st[CREW.active].weapon = P.weapon;
+      const out = { active: CREW.active, st: {} };
+      for (const k of CREW.keys) { const c = CREW.st[k]; out.st[k] = { weapon: c.weapon, inv: c.inventory, armor: k === CREW.active ? P.armor : c.armor }; }
+      localStorage.setItem(CREW_SAVE, JSON.stringify(out));
+    } catch (e) { /* ignore */ }
+  };
+  // called once the city, story places and life save are ready
+  P.crewInit = function () {
+    let sv = null; try { sv = JSON.parse(localStorage.getItem(CREW_SAVE) || 'null'); } catch (e) { /* ignore */ }
+    const home = MC.story.place ? MC.story.place('laishaHome') : null;
+    for (const k of CREW.keys) {
+      const d = sv && sv.st && sv.st[k];
+      const inv = freshInv();
+      if (d && d.inv) for (const id in inv) if (d.inv[id]) Object.assign(inv[id], d.inv[id]);
+      CREW.st[k] = { key: k, inventory: inv, weapon: (d && d.weapon) || 'pistol', hp: 100, armor: (d && d.armor) || 0, x: P.x, z: P.z, y: P.y, h: P.h };
+    }
+    // Jerm's carried-over guns from older saves live in P.inventory
+    for (const id in P.inventory) if (P.inventory[id].owned && !(sv && sv.st)) Object.assign(CREW.st.jerm.inventory[id], P.inventory[id]);
+    if (home) { const L2 = CREW.st.laisha; L2.x = home.x; L2.z = home.z; L2.y = M.groundH(home.x, home.z); L2.h = Math.PI; }
+    const act = sv && CREW.keys.includes(sv.active) ? sv.active : 'jerm';
+    CREW.active = act;
+    if (act === 'laisha') { const L2 = CREW.st.laisha, J = CREW.st.jerm; J.x = P.x; J.z = P.z; J.y = P.y; J.h = P.h; P.x = L2.x; P.z = L2.z; P.y = L2.y; P.h = L2.h; P.camYaw = P.h; }
+    P.inventory = CREW.st[act].inventory;
+    P.weapon = P.inventory[CREW.st[act].weapon] && P.inventory[CREW.st[act].weapon].owned ? CREW.st[act].weapon : 'pistol';
+    P.armor = CREW.st[act].armor;
+    P.spawnChar();
+    spawnIdle();
+    MC.hud.crew && MC.hud.crew();
+  };
+  function spawnIdle() {
+    if (CREW.idle) CREW.idle.dispose();
+    const k = P.other(), st = CREW.st[k];
+    const c = new MC.Char(Object.assign({}, MC.life.outfitFor(k)));
+    c.group.position.set(st.x, st.y, st.z); c.group.rotation.y = st.h;
+    c.crewKey = k;
+    MC.scene.add(c.group);
+    CREW.idle = c;
+  }
+  P.idleChar = () => CREW.idle;
+  // move the inactive lead somewhere (missions stage them)
+  P.placeOther = function (x, z, h, pose) {
+    const k = P.other(), st = CREW.st[k];
+    st.x = x; st.z = z; st.y = M.groundH(x, z); st.h = h || 0;
+    if (CREW.idle) { CREW.idle.group.position.set(x, st.y, z); CREW.idle.group.rotation.y = st.h; CREW.idle.pose = pose || 0; }
+  };
+  P.canSwap = function (silent) {
+    const why = (m) => { if (!silent) MC.hud.toast(m, 1400); return false; };
+    if (CREW.swap) return false;
+    if (P.dead) return why('Can\'t switch right now');
+    if (CREW.lock) return why(CREW.lock);
+    if (MC.story.swapLock && MC.story.swapLock()) return why(MC.story.swapLock());
+    if (MC.story.captive && MC.story.captive() === P.other()) return why(`${CREW.names[P.other()]}'s been taken — go get her back`);
+    if (MC.story.cutscene) return false;
+    if (P.inCar) return why('Get out of the car to switch characters');
+    if (P.busy || (MC.life && MC.life.busy && MC.life.busy() && !MC.story.duoActive())) return why('Finish what you\'re doing first');
+    if (MC.story.soloActive && MC.story.soloActive()) return why('Finish this mission first');
+    if (MC.game.stars > 0 && !MC.story.duoActive()) return why('Lose the cops before switching');
+    return true;
+  };
+  P.swapTo = function (key, instant) {
+    key = key || P.other();
+    if (key === CREW.active || !P.canSwap()) return false;
+    const from = { x: P.x, z: P.z }, st = CREW.st[key];
+    const far = Math.hypot(st.x - P.x, st.z - P.z) > 40 && !instant;
+    CREW.swap = { t: 0, key, from, to: { x: st.x, z: st.z }, dur: far ? 2.3 : 0.7, far, done: false, cam0: P.camera.position.clone() };
+    P.aiming = false; P.crouch = false;
+    MC.audio && MC.audio.click();
+    document.body.classList.add('swapping');
+    return true;
+  };
+  // story hands control to a lead right away (mission start / kidnapping)
+  P.forceActive = function (key, announce) {
+    if (key === CREW.active) return;
+    if (CREW.swap) { CREW.swap = null; document.body.classList.remove('swapping', 'swapBlur'); }
+    if (P.inCar) P.exitCar(true);
+    finishSwap(key, !announce);
+  };
+  function finishSwap(key, quiet) {
+    const old = CREW.active, ost = CREW.st[old];
+    ost.x = P.x; ost.z = P.z; ost.y = P.y; ost.h = P.h; ost.hp = P.hp; ost.armor = P.armor; ost.weapon = P.weapon;
+    const st = CREW.st[key];
+    // the current body stays in the world as the idle character, the idle one becomes the player
+    const prevChar = P.char, idle = CREW.idle;
+    prevChar.setWeapon(null); prevChar.crouchTarget = 0; prevChar.airborne = false; prevChar.moveRel = 0;
+    CREW.idle = prevChar; prevChar.crewKey = old; prevChar.pose = 0;
+    P.char = idle;
+    CREW.active = key;
+    P.x = st.x; P.z = st.z; P.y = st.y; P.h = st.h; P.camYaw = st.h; P.camPitch = -0.12; P.hp = Math.max(40, st.hp); P.armor = st.armor;
+    P.vy = 0; P.kx = 0; P.kz = 0; P.speed = 0;
+    P.inventory = st.inventory;
+    P.weapon = P.inventory[st.weapon] && P.inventory[st.weapon].owned ? st.weapon : 'pistol';
+    P.equip(P.weapon, true);
+    P.char.group.visible = true;
+    if (!quiet) MC.hud.big(CREW.names[key].toUpperCase(), CREW.full[key], 1500);
+    MC.hud.crew && MC.hud.crew();
+    MC.story.event('swap', key);
+    P.crewSave();
+  }
+  function swapUpdate(dt) {
+    const sw = CREW.swap, cam = P.camera;
+    sw.t += dt;
+    const f = Math.min(1, sw.t / sw.dur);
+    const ease = (x) => x * x * (3 - 2 * x);
+    let cx, cy, cz, lx, ly, lz;
+    if (sw.far) {
+      // rise up from the old lead, fly across the city, drop down behind the new one
+      const H = 70;
+      if (f < 0.33) { const e = ease(f / 0.33); cx = U.lerp(sw.cam0.x, sw.from.x, e * 0.6); cz = U.lerp(sw.cam0.z, sw.from.z, e * 0.6); cy = U.lerp(sw.cam0.y, H, e); lx = sw.from.x; ly = 0; lz = sw.from.z + 0.01; }
+      else if (f < 0.66) { const e = ease((f - 0.33) / 0.33); cx = U.lerp(sw.from.x, sw.to.x, e); cz = U.lerp(sw.from.z, sw.to.z, e); cy = H + Math.sin(e * Math.PI) * 25; lx = cx; ly = 0; lz = cz + 0.01; }
+      else {
+        if (!sw.done) { sw.done = true; finishSwap(sw.key); }
+        const e = ease((f - 0.66) / 0.34), bx = P.x - Math.sin(P.h) * 3.9, bz = P.z - Math.cos(P.h) * 3.9;
+        cx = U.lerp(sw.to.x, bx, e); cz = U.lerp(sw.to.z, bz, e); cy = U.lerp(H, P.y + 2.1, e); lx = P.x; ly = U.lerp(0, P.y + 1.5, e); lz = P.z;
+      }
+      cam.position.set(cx, cy, cz); cam.lookAt(lx, ly, lz);
+      document.body.classList.toggle('swapBlur', f > 0.2 && f < 0.8);
+    } else if (!sw.done && f > 0.45) { sw.done = true; finishSwap(sw.key); }
+    if (f >= 1) { if (!sw.done) finishSwap(sw.key); CREW.swap = null; document.body.classList.remove('swapping', 'swapBlur'); }
+    return sw.far;
+  }
+  function idleUpdate(dt) {
+    const c = CREW.idle;
+    if (!c) return;
+    const far = Math.abs(c.group.position.x - P.x) + Math.abs(c.group.position.z - P.z) > 160;
+    c.group.visible = !far && !(MC.story.cutscene && MC.story.castHas && MC.story.castHas(c.crewKey));
+    if (c.group.visible) c.animate(dt, 0, c.pose || 0, 0);
+  }
   P.spawnChar = function () {
     if (P.char) P.char.dispose();
-    P.char = new MC.Char(MC.life ? MC.life.outfit() : { female: false, skin: 0xc68642, shirt: 0xf2f2f2, pants: 0x2c3e66, hair: 0x111111, shoes: 0x111111, sole: 0xffffff, jacket: 0x4a2e1a, hairStyle: 'fade', beard: true, scale: 1 });
+    P.char = new MC.Char(Object.assign({}, MC.life && MC.life.outfitFor ? MC.life.outfitFor(CREW.active) : MC.CREW_BASE[CREW.active]));
     MC.scene.add(P.char.group);
     P.equip(P.weapon, true);
   };
@@ -61,6 +204,7 @@
     if (P.armor > 0) { const a = Math.min(P.armor, dmg * 0.65); P.armor -= a; dmg -= a; }
     P.hp -= dmg;
     MC.hud.damage(Math.min(1, dmg / 30));
+    if (!P.inCar && attacker && attacker.x !== undefined) P.char.flinch(Math.random() < 0.2 ? 'head' : 'torso', P.x - attacker.x, P.z - attacker.z, dmg * 2);
     if (!P.inCar) MC.gore.burst(P.x, P.y + 1.3, P.z, 0, 0.5, 0, Math.ceil(dmg / 3), 3, 1.2, 0);
     if (attacker && attacker.x !== undefined) MC.hud.hitFrom(attacker.x, attacker.z);
     if (P.hp <= 0) P.die(explosive);
@@ -75,6 +219,7 @@
   };
   P.respawn = function () {
     const s = M.HOSPITAL_SPAWN;
+    if (CREW.st[CREW.active]) CREW.st[CREW.active].hp = 100;
     P.dead = false; P.hp = 100; P.armor = 0; P.x = s.x; P.z = s.z; P.y = 0.15; P.vy = 0; P.h = 0; P.camYaw = 0;
     P.cash = Math.max(0, P.cash - 100);
     P.spawnChar();
@@ -141,6 +286,15 @@
     I.lookX = 0; I.lookY = 0;
     P.freeLookT -= dt;
     if (MC.dialog.open) { I.lookX = 0; I.lookY = 0; }
+    idleUpdate(dt);
+    if (CREW.swap) {
+      const flying = swapUpdate(dt);
+      const g = P.char.group; g.position.set(P.x, P.y, P.z); g.rotation.y = P.h; P.char.airborne = false; P.char.animate(dt, 0, 0, 0);
+      if (!flying) updateCamera(dt, 3.9);
+      I.consume('Fire'); I.consume('KeyF'); I.consume('KeyE'); I.pressed.Space = false;
+      return;
+    }
+    if (I.consume('KeyZ') || I.consume('Swap')) P.swapTo();
     if (P.busy && !P.dead) {
       // locked into an activity (fishing, hoops, gym…): life.js drives the pose
       const g = P.char.group; g.position.set(P.x, P.y, P.z); g.rotation.y = P.h;
@@ -254,6 +408,8 @@
     if (P.selfie) { P.h = P.camYaw + Math.PI; g.rotation.y = P.h; }
     const aimMode = P.selfie ? 6 : P.photo ? 0 : P.aiming || time() - P.lastShot < 0.6 ? P.def().aim || (P.def().melee ? 0 : 1) : 0;
     P.char.crouchTarget = P.crouch || P.rollT > 0 ? 1 : 0;
+    P.char.airborne = P.y > gy + 0.25 && P.vy !== 0;
+    P.char.moveRel = P.speed > 0.3 ? U.angDiff(P.h, Math.atan2(vx - P.kx, vz - P.kz)) : 0;
     P.char.animate(dt, P.speed, aimMode, P.camPitch);
     if (P.rollT > 0) { g.rotation.x = (1 - P.rollT / 0.55) * Math.PI * 2; g.rotation.y = P.rollDir; } else g.rotation.x = 0;
     if (P.char.weaponMesh) P.char.weaponMesh.visible = !P.photo;
@@ -270,6 +426,12 @@
     if (I.down('KeyA') || I.down('ArrowLeft')) steer += 1;
     if (I.down('KeyD') || I.down('ArrowRight')) steer -= 1;
     if (I.joy.active) { throttle = U.clamp(-I.joy.y * 1.4, -1, 1); steer = U.clamp(-I.joy.x * 1.3, -1, 1); }
+    // simple touch pedals + steer arrows (eased so taps don't jerk the wheel)
+    if (I.touch) {
+      if (I.gas) throttle = 1; if (I.rev) throttle = I.gas ? 0 : -1;
+      const ts = (I.steerL ? 1 : 0) - (I.steerR ? 1 : 0);
+      if (ts || !I.joy.active) { P.tSteer = (P.tSteer || 0) + U.clamp(ts - (P.tSteer || 0), -dt * 4.5, dt * 4.5); if (ts || Math.abs(P.tSteer) > 0.01) steer = P.tSteer; }
+    }
     const hb = I.down('Space');
     c.physics(dt, throttle, steer, hb);
     if (I.consume('KeyG') && c.type === 'police') { c.sirenOn = !c.sirenOn; }

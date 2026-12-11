@@ -52,6 +52,12 @@
     for (const c of MC.veh.cars) if (c.mode === 'chase') c.mode = 'parked';
     MC.audio && MC.audio.siren(false);
   };
+  // satisfying kill feedback: red kill marker, headshot callout, a split-second of hit-stop
+  G.killFx = function (ped, part, force) {
+    MC.hud.killmark && MC.hud.killmark(part === 'head');
+    G.hitstop = Math.max(G.hitstop || 0, part === 'head' || force > 9 ? 0.16 : 0.07);
+    MC.weapons.shake(part === 'head' ? 0.2 : 0.12);
+  };
   G.onKill = function (ped) {
     G.stats.kills++;
     if (ped.cop) { G.stats.cops++; G.crime(2.5, ped.x, ped.z, true); G.lethal = true; }
@@ -450,6 +456,7 @@
     MC.hud.init();
     MC.story.init(scene);
     MC.life.init(scene);
+    MC.player.crewInit();
     MC.phone.init();
     MC.radio.init();
     MC.input.bindCanvas(canvas);
@@ -565,6 +572,7 @@
     }
     I.wheelRelease = false;
     if (MC.life.slowmo) dt *= MC.life.slowmo;
+    if (G.hitstop > 0) { G.hitstop -= dt; dt *= 0.3; }
     G.time += dt;
     const pl = MC.player;
     const phase = M.signalPhase(G.time);

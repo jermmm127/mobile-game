@@ -110,6 +110,10 @@
     const nv = nitro === null ? -1 : Math.round(nitro * 50) / 50;
     if (nv !== nitV) { nitV = nv; n.style.display = nitro === null ? 'none' : 'block'; if (nitro !== null) n.firstChild.style.width = nitro * 100 + '%'; }
   };
+  H.killmark = function (head) {
+    const el = $('hitmark'); el.classList.remove('on', 'kill'); void el.offsetWidth; el.classList.add('on', 'kill');
+    if (head) { const t = $('hsTag'); if (t) { t.classList.remove('on'); void t.offsetWidth; t.classList.add('on'); } }
+  };
   H.hitmarker = function () { const el = $('hitmark'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); };
   H.dead = function (on) {
     $('deathScreen').classList.toggle('on', on);
@@ -425,8 +429,26 @@
 
   // ------------------------------------------------------------------ per-frame
   let lastLoc = '', locT = 0;
+  // two playable leads: chip (PC) + swap button (touch)
+  const CREW_COL = { jerm: '#e04848', laisha: '#b07ae8' };
+  H.crew = function () {
+    const cr = MC.player.crew; if (!cr) return;
+    const k = cr.active, o = MC.player.other();
+    const chip = $('crewChip'), b = $('bSwap');
+    if (chip) chip.innerHTML = `<i style="background:${CREW_COL[k]}">${cr.names[k][0]}</i>${cr.names[k]} <small>· Z → ${cr.names[o]}</small>`;
+    if (b) { b.querySelector('.sw1').textContent = cr.names[o][0]; b.style.borderColor = CREW_COL[o]; }
+  };
+  let crewT = 0;
+  function crewTick(dt) {
+    crewT -= dt; if (crewT > 0) return; crewT = 0.5;
+    const st = MC.story; if (!st || !st.otherHas) return;
+    const want = st.otherHas() || (st._debug && st._debug.R.waitAs);
+    $('bSwap') && $('bSwap').classList.toggle('pulse', !!want);
+    $('crewChip') && $('crewChip').classList.toggle('pulse', !!want);
+  }
   H.update = function (dt) {
     const p = MC.player, g = MC.game;
+    crewTick(dt);
     $('hpBar').style.width = Math.max(0, p.hp) + '%';
     $('arBar').style.width = Math.max(0, p.armor) + '%';
     $('cash').textContent = '$' + p.cash.toLocaleString();

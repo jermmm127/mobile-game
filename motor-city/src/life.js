@@ -243,10 +243,18 @@
 
   // ------------------------------------------------------------------ shops: clothing, barber, gym, gun store
   const COLORS = [['Black', 0x18181b], ['White', 0xf2f2f2], ['Red', 0xc1121f], ['Royal blue', 0x1d4ed8], ['Forest', 0x2d6a4f], ['Gold', 0xd4a017], ['Purple', 0x6a0dad], ['Grey', 0x6c757d], ['Navy', 0x1d3557], ['Pink', 0xff5d8f], ['Olive', 0x4e5b31], ['Tan', 0xc9b38a]];
-  L.outfit = function () {
-    return Object.assign({ female: false, skin: 0xc68642, shirt: 0xf2f2f2, topStyle: 'tee', print: 0x111111, pants: 0x2c3e66, hair: 0x111111, shoes: 0xf2f2f2, sole: 0xffffff, stripe: 0x111111, jacket: 0x4a2e1a, hairStyle: 'fade', facial: 'beard', eyes: 0x2a1a0e, hat: null, glasses: null, chain: false, watch: true, earring: false, shorts: false, shoeStyle: 'sneaker', backpack: null, scale: 1 }, S.outfit || {});
+  // each lead has their own look; shops edit whoever you're playing as
+  L.outfitFor = function (key) {
+    S.outfits = S.outfits || {};
+    return Object.assign({}, MC.CREW_BASE[key] || MC.CREW_BASE.jerm, S.outfits[key] || {});
   };
-  function setOutfit(patch) { S.outfit = Object.assign(L.outfit(), patch); MC.player.spawnChar(); L.save(); }
+  L.outfit = function () { return L.outfitFor(MC.player.crew ? MC.player.crew.active : 'jerm'); };
+  function setOutfit(patch) {
+    const key = MC.player.crew ? MC.player.crew.active : 'jerm';
+    S.outfits = S.outfits || {};
+    S.outfits[key] = Object.assign({}, S.outfits[key] || {}, patch);
+    MC.player.spawnChar(); L.save();
+  }
   function pickList(title, items, onPick, back) {
     // paged list of up to 6 choices
     let page = 0;
@@ -280,7 +288,7 @@
     MC.dialog.ask({
       speaker: 'Barber', text: 'Have a seat. What we doing today?',
       choices: [
-        { text: 'Haircut — $35', fn: () => pickList('Hairstyle', [['Fade', 'fade'], ['Waves', 'waves'], ['Short', 'short'], ['Buzz cut', 'buzz'], ['Afro', 'afro'], ['Curly top', 'curly'], ['Braids', 'braids'], ['Dreads', 'dreads'], ['Long', 'long'], ['Ponytail', 'ponytail'], ['Bun', 'bun'], ['Bald', 'bald']], (it) => buy(35, { hairStyle: it[1] }), barberMenu) },
+        { text: 'Haircut — $35', fn: () => pickList('Hairstyle', [['Line-up', 'lineup'], ['Fade', 'fade'], ['Waves', 'waves'], ['Short', 'short'], ['Buzz cut', 'buzz'], ['Afro', 'afro'], ['Curly top', 'curly'], ['Braids', 'braids'], ['Dreads', 'dreads'], ['Long', 'long'], ['Ponytail', 'ponytail'], ['High braided pony', 'highpony'], ['Bun', 'bun'], ['Bald', 'bald']], (it) => buy(35, { hairStyle: it[1] }), barberMenu) },
         { text: 'Hair color — $45', fn: () => pickList('Hair color', [['Black', 0x0f0f10], ['Dark brown', 0x2b1a10], ['Brown', 0x4a2c17], ['Dirty blonde', 0x8a5a2a], ['Blonde', 0xd9b26a], ['Grey', 0x8a8a8a], ['Ginger', 0xa8321e], ['Bleached', 0xeee3c0], ['Blue dye', 0x1d4ed8], ['Pink dye', 0xff5d8f]], (it) => buy(45, { hair: it[1] }), barberMenu) },
         { text: 'Facial hair — $20', fn: () => pickList('Facial hair', [['Full beard', 'beard'], ['Stubble', 'stubble'], ['Goatee', 'goatee'], ['Mustache', 'mustache'], ['Clean shaven', null]], (it) => buy(20, { facial: it[1], beard: false }), barberMenu) },
         { text: 'Done', fn: () => {} },

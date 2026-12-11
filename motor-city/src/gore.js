@@ -26,8 +26,11 @@
 
     const splat = U.splatTexture(false), hole = U.splatTexture(true);
     const flat = new THREE.PlaneGeometry(1, 1); flat.rotateX(-Math.PI / 2);
-    const mk = (geo, tex, n, color) => {
-      const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ map: tex, color, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), n);
+    const mk = (geo, tex, n, color, wet) => {
+      const opts = { map: tex, color, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
+      // wet blood catches the light
+      const mat = wet ? new THREE.MeshPhongMaterial(Object.assign(opts, { shininess: 90, specular: 0x5a2020 })) : new THREE.MeshLambertMaterial(opts);
+      const m = new THREE.InstancedMesh(geo, mat, n);
       m.frustumCulled = false;
       dummy.scale.setScalar(0.0001); dummy.updateMatrix();
       for (let k = 0; k < n; k++) m.setMatrixAt(k, dummy.matrix);
@@ -35,8 +38,8 @@
       scene.add(m);
       return { mesh: m, n, next: 0, items: [] };
     };
-    decals = mk(flat, splat, 700, 0xffffff);
-    wallDecals = mk(new THREE.PlaneGeometry(1, 1), splat, 250, 0xffffff);
+    decals = mk(flat, splat, 700, 0xffffff, true);
+    wallDecals = mk(new THREE.PlaneGeometry(1, 1), splat, 250, 0xffffff, true);
     holes = mk(new THREE.PlaneGeometry(1, 1), hole, 300, 0xffffff);
     G.meatGeo = new THREE.BoxGeometry(0.13, 0.11, 0.12);
     G.meatMats = [new THREE.MeshLambertMaterial({ color: 0x8a0c0c }), new THREE.MeshLambertMaterial({ color: 0x5a0606 }), new THREE.MeshLambertMaterial({ color: 0xd8c8b0 })];
@@ -48,6 +51,34 @@
     G.woundMat = new THREE.MeshPhongMaterial({ color: 0x5a0303, shininess: 80, specular: 0x441111 });
     G.organGeo = new THREE.SphereGeometry(0.08, 7, 5);
     G.meatMats.push(new THREE.MeshPhongMaterial({ color: 0xc0505a, shininess: 70, specular: 0x442222 }), new THREE.MeshPhongMaterial({ color: 0x9a1c2a, shininess: 70, specular: 0x442222 }));
+    // soft blood-mist puffs (sprites that bloom and fade at the wound)
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+    gr.addColorStop(0, 'rgba(150,6,6,0.95)'); gr.addColorStop(0.45, 'rgba(110,0,0,0.55)'); gr.addColorStop(1, 'rgba(80,0,0,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    for (let k = 0; k < 28; k++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 }));
+      sp.visible = false; scene.add(sp); puffs.push({ sp, t: 0, d: 1, s0: 0.1, s1: 0.6, vx: 0, vy: 0, vz: 0 });
+    }
+  };
+  const puffs = []; let puffNext = 0;
+  G.puff = function (x, y, z, s0, s1, dur, vx, vy, vz) {
+    const p = puffs[puffNext]; puffNext = (puffNext + 1) % puffs.length;
+    if (!p) return;
+    p.sp.position.set(x, y, z); p.sp.visible = true; p.t = 0; p.d = dur || 0.4; p.s0 = s0; p.s1 = s1; p.vx = vx || 0; p.vy = vy || 0; p.vz = vz || 0;
+    p.sp.material.rotation = Math.random() * 6.28;
+  };
+  // bullet hitting flesh: the exit wound throws a cone of blood along the shot, a little back-spatter
+  // toward the shooter, a bloom of mist, and drips. dmg scales everything; head hits are messier.
+  G.impact = function (p, dir, dmg, part) {
+    const big = dmg >= 60, head = part === 'head', k = U.clamp(dmg / 30, 0.6, 3) * (head ? 1.6 : 1);
+    G.burst(p.x, p.y, p.z, dir.x, dir.y + 0.12, dir.z, Math.round(14 * k), 4 + k * 1.6, 0.55, 0);
+    G.burst(p.x, p.y, p.z, dir.x * 0.6, dir.y + 0.3, dir.z * 0.6, Math.round(8 * k), 2 + k, 1.1, 3);
+    G.burst(p.x, p.y, p.z, -dir.x * 0.5, 0.35, -dir.z * 0.5, Math.round(5 * k), 2.2, 0.9, 0);
+    G.puff(p.x + dir.x * 0.15, p.y, p.z + dir.z * 0.15, 0.08, (head ? 0.75 : 0.45) * Math.min(1.6, k), head ? 0.5 : 0.35, dir.x * 1.6, 0.3, dir.z * 1.6);
+    if (big || head) G.puff(p.x + dir.x * 0.4, p.y + 0.05, p.z + dir.z * 0.4, 0.15, 0.9 * Math.min(1.6, k), 0.6, dir.x * 2.5, 0.2, dir.z * 2.5);
+    if (Math.random() < 0.7) G.decal(p.x + dir.x * U.rand(0.4, 1.6), p.z + dir.z * U.rand(0.4, 1.6), U.rand(0.25, 0.6) * Math.min(1.8, k));
   };
 
   // kind: 0 blood, 1 dust, 2 spark, 3 dark blood
@@ -140,6 +171,16 @@
 
   const tmpV = new THREE.Vector3();
   G.update = function (dt) {
+    for (const p of puffs) {
+      if (!p.sp.visible) continue;
+      p.t += dt; const f = p.t / p.d;
+      if (f >= 1) { p.sp.visible = false; continue; }
+      const e = 1 - (1 - f) * (1 - f);
+      p.sp.scale.setScalar(p.s0 + (p.s1 - p.s0) * e);
+      p.sp.material.opacity = 0.85 * (1 - f);
+      p.sp.position.x += p.vx * dt; p.sp.position.y += p.vy * dt - 0.3 * dt; p.sp.position.z += p.vz * dt;
+      p.vx *= 0.9; p.vz *= 0.9;
+    }
     // particles
     for (let i = 0; i < N; i++) {
       if (P.life[i] <= 0) continue;

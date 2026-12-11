@@ -85,6 +85,8 @@
       // force-based dismemberment: light hits only wound; heavy close hits sever or burst the part
       const force = dmg * (W.dismember || 1);
       if (point) c.wound(part, point, force);
+      if (c.dead) { c.shove(dx * U.clamp(force / 10, 1.5, 7), 0.6, dz * U.clamp(force / 10, 1.5, 7), part, point); }
+      else if (part) c.flinch(part, dx, dz, force);
       let blowTorso = false;
       if (part && part !== 'torso' && c.hasPart(part)) {
         const head = part === 'head';
@@ -102,16 +104,17 @@
         }
       }
       if (blowTorso) { if (!c.dead) this.kill(dx, dz, 6, part, false, attacker); c.explodeAll(dx, dz, force / 25); return; }
-      if (c.hp <= 0 && !c.dead) this.kill(dx, dz, W.knock || 2, part, false, attacker);
+      if (c.hp <= 0 && !c.dead) this.kill(dx, dz, (W.knock || 2) + U.clamp(force / 25, 0, 6), part, false, attacker, point);
       else if (!c.dead) {
         if (attacker === MC.player) { this.angry = true; if (this.gang) MC.rob.onGangHurt(this.gang); if (this.cop) { MC.game.lethal = true; MC.game.crime(1.5, this.x, this.z, true); } }
         if (this.armed || (this.brave && !this.cop && attacker === MC.player && U.chance(0.4))) this.state = 'fight';
         else this.panic(attacker ? attacker.x : this.x, attacker ? attacker.z : this.z);
       }
     }
-    kill(dx, dz, force, part, silent, attacker) {
+    kill(dx, dz, force, part, silent, attacker, point) {
       if (this.char.dead) return;
-      this.char.die(dx, dz, force);
+      this.char.die(dx, dz, force, part, point);
+      if (!silent && attacker === MC.player) MC.game.killFx && MC.game.killFx(this, part, force);
       this.state = 'dead';
       this.deadT = 0;
       if (!silent && (attacker === MC.player || attacker === undefined)) MC.game.onKill(this);
