@@ -124,7 +124,7 @@
     } else if (app === 'contacts') {
       h += bar('Contacts') + '<div class="phList">';
       const cs = [
-        ['tay', '🚗', 'Tay', 'Drops a car off at your location — $250'],
+        ['tay', '🚗', 'Dee', 'Drops a car off at your location — $250'],
         ['reggie', '🔧', 'Reggie (mechanic)', st.garage ? `Delivers your ${MC.CARS[st.garage.type] ? MC.CARS[st.garage.type].name : 'car'} — $150` : 'Register a car at an auto shop first'],
         ['marty', '⚖️', 'Marty Goldfarb, Esq.', MC.game.stars ? `Make the heat go away — ${money(lawyerFee())}` : 'Call when the cops are on you'],
         ['ma', '👵', 'Ma', 'Call your mother'],
@@ -266,11 +266,11 @@
     if (who === 'tay') {
       if (pl.inCar) return MC.hud.toast('Get out of the car first', 1000);
       if (!MC.life.pay(250)) return;
-      return ring('Tay', () => {
+      return ring('Dee', () => {
         const p = roadNear(pl.x, pl.z, 10); clearSpot(p);
         const type = U.pick(['stallion', 'voltaire', 'spectre', 'monarch', 'kaze', 'brute', 'ronin'].filter((k) => MC.CARS[k]));
         const c = new MC.veh.Car(type, {}); c.place(p.x, p.z, p.h); c.storyCar = false;
-        MC.dialog.subtitle('Tay', U.pick(['Left you a ' + c.T.name + ' out front. Don\'t scratch it.', 'Keys in the ignition. You owe me.', 'That\'s a ' + c.T.name + '. Bring it back in one piece. Or don\'t.']), 3.5);
+        MC.dialog.subtitle('Dee', U.pick(['Left you a ' + c.T.name + ' out front. Don\'t scratch it.', 'Keys in the ignition. You owe me.', 'That\'s a ' + c.T.name + '. Bring it back in one piece. Or don\'t.']), 3.5);
         MC.life.setMarker(p.x, p.z, c.T.name, { icon: '🚗', color: '#38b000', small: true, follow: c, temp: 40 });
       });
     }

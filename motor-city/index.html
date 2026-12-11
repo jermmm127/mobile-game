@@ -44,6 +44,12 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #hitmark::before, #hitmark::after { content: ""; position: absolute; background: #ff3030; }
 #hitmark::before { left: 14px; top: 0; width: 2px; height: 30px; } #hitmark::after { top: 14px; left: 0; height: 2px; width: 30px; }
 #hitmark.on { animation: hm .25s; }
+#hitmark.kill { width: 40px; height: 40px; } #hitmark.kill::before { left: 18px; width: 4px; height: 40px; background: #ff1a1a; box-shadow: 0 0 6px #f00; } #hitmark.kill::after { top: 18px; height: 4px; width: 40px; background: #ff1a1a; box-shadow: 0 0 6px #f00; }
+#hitmark.kill.on { animation: hmk .45s ease-out; }
+@keyframes hmk { 0% { opacity: 1; transform: translate(-50%,-50%) rotate(45deg) scale(1.5); } 30% { opacity: 1; transform: translate(-50%,-50%) rotate(45deg) scale(1); } 100% { opacity: 0; transform: translate(-50%,-50%) rotate(45deg) scale(.9); } }
+#hsTag { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); font: 800 14px var(--ui, Arial); letter-spacing: 3px; color: #ff3b3b; text-shadow: 0 2px 4px #000; opacity: 0; pointer-events: none; }
+#hsTag.on { animation: hst .9s ease-out; }
+@keyframes hst { 0% { opacity: 0; transform: translateX(-50%) scale(1.4); } 15% { opacity: 1; transform: translateX(-50%) scale(1); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-8px); } }
 @keyframes hm { 0% { opacity: 1; } 100% { opacity: 0; } }
 #dmg { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(170,0,0,0.85) 100%); }
 #hitDir { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; opacity: 0; transform: translate(-50%,-50%); }
@@ -381,7 +387,35 @@ body.photo #tbWrap .tb:not(#bSprint) { visibility: hidden; } body.photo #bPause 
 body.touch #photoUI .ptip { display: none; }
 #bPhone { left: 66px; top: 214px; width: 44px; height: 44px; font-size: 20px; } #bCrouch { right: 260px; bottom: 30px; width: 50px; height: 50px; }
 #bNos { right: 196px; bottom: 112px; width: 54px; height: 54px; display: none !important; background: rgba(0,150,200,.45); } body.touch.driving #bNos { display: flex !important; }
-body.touch.driving #bCrouch { display: none; }
+body.touch.driving #bCrouch, body.touch.driving #bReload, body.touch.driving #bSwap { display: none; }
+/* simple driving controls: steer arrows left, pedals right */
+.tb.drv { display: none !important; border-radius: 18px; background: rgba(0,0,0,.42); }
+body.touch.driving .tb.drv { display: flex !important; }
+#bSteerL, #bSteerR { bottom: 22px; width: 88px; height: 88px; } #bSteerL { left: 16px; } #bSteerR { left: 116px; }
+#bSteerL .ic, #bSteerR .ic { width: 44px; height: 44px; stroke-width: 3; }
+.tb.pedal { flex-direction: column; gap: 2px; font-size: 12px; letter-spacing: 1px; }
+#bGas { right: 16px; bottom: 20px; width: 84px; height: 124px; background: rgba(40,170,80,.45); border-color: rgba(140,255,170,.6); }
+#bRev { right: 112px; bottom: 20px; width: 78px; height: 92px; background: rgba(200,40,40,.42); border-color: rgba(255,150,150,.55); }
+.tb.pedal.down { transform: scale(.95); filter: brightness(1.4); }
+body.touch.driving #bBrake { right: 112px; bottom: 124px; width: 62px; height: 52px; border-radius: 14px; }
+body.touch.driving #bNos { right: 26px; bottom: 158px; width: 64px; height: 50px; border-radius: 14px; }
+body.touch.driving #bFire { right: 202px; bottom: 22px; width: 66px; height: 66px; }
+body.touch.driving #bEnter { right: 196px; bottom: 102px; width: 54px; height: 54px; }
+body.touch.driving #joy { display: none; }
+body.touch.driving #speedo { right: 22px; bottom: 214px; font-size: 30px; }
+/* character swap */
+#bSwap { left: 14px; top: 268px; width: 54px; height: 54px; flex-direction: column; background: rgba(60,20,90,.5); }
+#bSwap .ic { width: 22px; height: 22px; } #bSwap .sw1 { font-size: 14px; line-height: 1; }
+#bSwap.pulse, #crewChip.pulse { animation: swp 1.1s ease-in-out infinite; }
+@keyframes swp { 50% { box-shadow: 0 0 0 6px rgba(255,204,51,.55); border-color: #ffcc33; } }
+#crewChip { position: fixed; right: 16px; top: 182px; padding: 5px 10px 5px 6px; border-radius: 18px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.2); font: bold 12px Arial; color: #fff; display: flex; align-items: center; gap: 7px; z-index: 4; pointer-events: none; }
+#crewChip i { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 12px; color: #111; }
+#crewChip small { opacity: .6; font-weight: normal; }
+body.touch #crewChip { display: none; }
+body.onTitle #crewChip, body.cine #crewChip { display: none !important; }
+body.swapping #hud, body.swapping #tbWrap { opacity: .35; transition: opacity .2s; }
+body.swapBlur canvas { filter: blur(2px) saturate(.6) brightness(.85); }
+@media (max-height: 420px) { #bSwap { top: 246px; } }
 @media (max-height: 420px) { body.touch #bPhone { top: 192px; } }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   #phone, body.touch #phone { aspect-ratio: auto; width: min(460px, 64vw); height: 92vh; border-radius: 24px; border-width: 5px; }
@@ -426,14 +460,14 @@ body.touch .kcard:first-child { display: none; } body:not(.touch) .kcard:last-ch
 <canvas id="game"></canvas>
 <div id="grade"></div>
 <div id="touchLayer"></div>
-<div id="joy"><div id="joyKnob"></div></div>
+<div id="crewChip"></div><div id="joy"><div id="joyKnob"></div></div>
 <div id="hud">
   <div id="fps"></div>
   <div id="scope"></div>
   <div id="dmg"></div>
   <div id="hitDir"></div>
   <div id="xhair"></div>
-  <div id="hitmark"></div>
+  <div id="hitmark"></div><div id="hsTag">HEADSHOT</div>
   <div id="minimapWrap"><canvas id="minimap" width="200" height="200"></canvas><svg id="ring" viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46"/><circle id="hpArc" cx="50" cy="50" r="46"/><circle id="arArc" cx="50" cy="50" r="46"/></svg><svg id="stamRing" viewBox="0 0 100 100"><circle id="stamArc" cx="50" cy="50" r="46"/></svg></div>
   <div id="bars"><div class="bar"><div id="hpBar" style="width:100%"></div></div><div class="bar"><div id="arBar" style="width:0"></div></div></div>
   <div id="topRight">
@@ -461,7 +495,7 @@ body.touch .kcard:first-child { display: none; } body:not(.touch) .kcard:last-ch
   <div id="deathScreen"><h1>FLATLINED</h1><p>Respawning at Receiving Hospital…</p></div>
 </div>
 
-<div id="tbWrap"><div class="tb" id="bFire"><svg class="ammoRing" viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46"/><circle id="fireRing" cx="50" cy="50" r="46"/></svg><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.2" fill="#fff"/></svg><span id="fireLbl">FIRE</span></div><div class="tb" id="bAim"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg><span>Aim</span></div><div class="tb" id="bJump"><svg viewBox="0 0 24 24" class="ic"><path d="M12 20V5M6 11l6-6 6 6"/></svg><span>Jump</span></div><div class="tb" id="bReload"><svg viewBox="0 0 24 24" class="ic"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span>Reload</span></div><div class="tb" id="bEnter"><svg viewBox="0 0 24 24" class="ic"><path d="M3 15l2-6a2 2 0 0 1 2-1.4h10A2 2 0 0 1 19 9l2 6v3H3z"/><circle cx="7.5" cy="18" r="1.8"/><circle cx="16.5" cy="18" r="1.8"/></svg><span>Car</span></div><div class="tb" id="bUse"><svg viewBox="0 0 24 24" class="ic"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v6M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2.5-4a1.5 1.5 0 0 1 2.5-1.6L8 15"/></svg><span>Use</span></div><div class="tb" id="bWheel"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v6.5M12 14.5V21M3 12h6.5M14.5 12H21"/></svg><span>Guns</span></div><div class="tb" id="bInv"><svg viewBox="0 0 24 24" class="ic"><path d="M6 8h12l1 12H5z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span>Bag</span></div><div class="tb" id="bSprint"><svg viewBox="0 0 24 24" class="ic"><circle cx="14" cy="4.5" r="1.8"/><path d="M8 21l3-6 3 2v4M6 12l3-4 4 1 3 3 3 1M11 15l1.5-5"/></svg><span>Run</span></div><div class="tb" id="bMap"><svg viewBox="0 0 24 24" class="ic"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span>Map</span></div><div class="tb" id="bBrake"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="9"/><path d="M9 16V8h4a2.5 2.5 0 0 1 0 5H9"/></svg><span>Brake</span></div><div class="tb" id="bPhone">📱<b id="phoneBadge"></b></div><div class="tb" id="bCrouch"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="6" r="2"/><path d="M8 20l2-5-2-3 4-3 3 3 3 1M10 15h5l1 5"/></svg><span>Crouch</span></div><div class="tb" id="bNos"><span style="font-size:13px">NOS</span></div></div><button id="bPause">II</button>
+<div id="tbWrap"><div class="tb" id="bFire"><svg class="ammoRing" viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46"/><circle id="fireRing" cx="50" cy="50" r="46"/></svg><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.2" fill="#fff"/></svg><span id="fireLbl">FIRE</span></div><div class="tb" id="bAim"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg><span>Aim</span></div><div class="tb" id="bJump"><svg viewBox="0 0 24 24" class="ic"><path d="M12 20V5M6 11l6-6 6 6"/></svg><span>Jump</span></div><div class="tb" id="bReload"><svg viewBox="0 0 24 24" class="ic"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span>Reload</span></div><div class="tb" id="bEnter"><svg viewBox="0 0 24 24" class="ic"><path d="M3 15l2-6a2 2 0 0 1 2-1.4h10A2 2 0 0 1 19 9l2 6v3H3z"/><circle cx="7.5" cy="18" r="1.8"/><circle cx="16.5" cy="18" r="1.8"/></svg><span>Car</span></div><div class="tb" id="bUse"><svg viewBox="0 0 24 24" class="ic"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v6M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2.5-4a1.5 1.5 0 0 1 2.5-1.6L8 15"/></svg><span>Use</span></div><div class="tb" id="bWheel"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v6.5M12 14.5V21M3 12h6.5M14.5 12H21"/></svg><span>Guns</span></div><div class="tb" id="bInv"><svg viewBox="0 0 24 24" class="ic"><path d="M6 8h12l1 12H5z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span>Bag</span></div><div class="tb" id="bSprint"><svg viewBox="0 0 24 24" class="ic"><circle cx="14" cy="4.5" r="1.8"/><path d="M8 21l3-6 3 2v4M6 12l3-4 4 1 3 3 3 1M11 15l1.5-5"/></svg><span>Run</span></div><div class="tb" id="bMap"><svg viewBox="0 0 24 24" class="ic"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span>Map</span></div><div class="tb" id="bBrake"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="12" r="9"/><path d="M9 16V8h4a2.5 2.5 0 0 1 0 5H9"/></svg><span>Brake</span></div><div class="tb" id="bPhone">📱<b id="phoneBadge"></b></div><div class="tb" id="bCrouch"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="6" r="2"/><path d="M8 20l2-5-2-3 4-3 3 3 3 1M10 15h5l1 5"/></svg><span>Crouch</span></div><div class="tb" id="bNos"><span style="font-size:13px">NOS</span></div><div class="tb drv" id="bSteerL"><svg viewBox="0 0 24 24" class="ic"><path d="M15 5l-7 7 7 7"/></svg></div><div class="tb drv" id="bSteerR"><svg viewBox="0 0 24 24" class="ic"><path d="M9 5l7 7-7 7"/></svg></div><div class="tb drv pedal" id="bGas"><svg viewBox="0 0 24 24" class="ic"><path d="M12 19V6M6 11l6-6 6 6"/></svg><span>GAS</span></div><div class="tb drv pedal" id="bRev"><svg viewBox="0 0 24 24" class="ic"><path d="M12 5v13M6 13l6 6 6-6"/></svg><span>BRAKE</span></div><div class="tb" id="bSwap"><span class="sw1">J</span><svg viewBox="0 0 24 24" class="ic"><path d="M4 9h14l-4-4M20 15H6l4 4"/></svg></div></div><button id="bPause">II</button>
 <div id="phone"><div id="phoneStatus"><span id="phoneClock"></span><i></i><span>5G ▮▮▮</span></div><div id="phoneScreen"></div><div id="phoneHome"></div></div>
 <div id="phoneNote"></div>
 <div id="photoUI"><div class="grid"></div><div class="pbar"><button id="selfieBtn" title="Selfie (V)">🤳</button><button id="shutter" title="Take photo (click / F)"></button><button id="photoExit" title="Back to phone">✕</button></div><div class="ptip">Click or F to snap · V selfie · T / Esc to exit</div></div>
@@ -489,7 +523,7 @@ body.touch .kcard:first-child { display: none; } body:not(.touch) .kcard:last-ch
   <div class="tabPage" id="tControls">
     <label>Look sensitivity <input type="range" id="sens" min="0.3" max="2.5" step="0.05"></label>
     <label>Aim assist (touch) <select id="assist"><option value="1">On</option><option value="0">Off</option></select></label>
-    <div class="keys">WASD move · Mouse look · LMB shoot · RMB aim · Shift sprint · Space jump / handbrake · F enter/steal/exit car · E use / talk / buy (hold for safes) · R reload · Q (hold) weapon wheel · 1-9 weapons · Tab inventory · H medkit · M map · G siren · T phone (jobs, camera, contacts, map, radio) · C crouch · Space while aiming or crouched = combat roll · Shift in car = nitro · , . radio station · Esc pause</div>
+    <div class="keys">WASD move · Mouse look · LMB shoot · RMB aim · Shift sprint · Space jump / handbrake · F enter/steal/exit car · E use / talk / buy (hold for safes) · R reload · Q (hold) weapon wheel · 1-9 weapons · Tab inventory · H medkit · M map · G siren · T phone (jobs, camera, contacts, map, radio) · Z switch between Jerm &amp; Laisha · C crouch · Space while aiming or crouched = combat roll · Shift in car = nitro · , . radio station · Esc pause</div>
   </div>
   <div class="tabPage" id="tSound"><label>Volume <input type="range" id="vol" min="0" max="1" step="0.05"></label></div>
   <div class="tabPage" id="tGame">
@@ -508,7 +542,7 @@ body.touch .kcard:first-child { display: none; } body:not(.touch) .kcard:last-ch
     <div class="stBtns"><button id="play" disabled>LOADING…</button><button id="newGame">New story</button></div>
     <div id="loading">Building the city…</div>
     <div id="startKeys">
-      <div class="kcard"><b>PC</b><span><kbd>WASD</kbd> move</span><span><kbd>Mouse</kbd> aim / shoot</span><span><kbd>F</kbd> car</span><span><kbd>E</kbd> use</span><span><kbd>T</kbd> phone</span><span><kbd>Q</kbd> weapons</span><span><kbd>M</kbd> map</span></div>
+      <div class="kcard"><b>PC</b><span><kbd>WASD</kbd> move</span><span><kbd>Mouse</kbd> aim / shoot</span><span><kbd>F</kbd> car</span><span><kbd>E</kbd> use</span><span><kbd>T</kbd> phone</span><span><kbd>Q</kbd> weapons</span><span><kbd>M</kbd> map</span><span><kbd>Z</kbd> switch character</span></div>
       <div class="kcard"><b>PHONE</b><span>Left thumb moves</span><span>Right thumb looks</span><span>Play in landscape</span></div>
     </div>
     <div class="warn">Contains extreme cartoon violence and gore.</div>

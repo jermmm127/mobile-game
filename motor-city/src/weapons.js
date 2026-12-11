@@ -145,13 +145,12 @@
     if (hit.type === 'char') {
       const ped = hit.ped;
       const big = def.damage >= 60;
-      MC.gore.burst(p.x, p.y, p.z, dir.x, dir.y + 0.15, dir.z, big ? 45 : 18, big ? 7 : 4.5, 0.8, 0);
-      MC.gore.burst(p.x, p.y, p.z, -dir.x * 0.4, 0.4, -dir.z * 0.4, big ? 12 : 6, 2.5, 1, 0);
+      MC.gore.impact(p, dir, def.damage, hit.part);
       // spray onto the wall behind
       const wc = M.rayCols(p.x, p.y, p.z, dir.x, dir.y, dir.z, 4);
       if (wc) MC.gore.wallDecal(p.x + dir.x * wc.t, p.y + dir.y * wc.t, p.z + dir.z * wc.t, wc.nx, wc.nz, big ? 1.6 : 0.9);
       else if (Math.random() < 0.6) MC.gore.decal(p.x + dir.x * U.rand(0.5, 2), p.z + dir.z * U.rand(0.5, 2), U.rand(0.4, 0.9));
-      ped.hurt(def.damage, hit.part, dir.x, dir.z, def, attacker);
+      ped.hurt(def.damage, hit.part, dir.x, dir.z, def, attacker, p.clone());
       MC.audio && MC.audio.splat(p.x, p.z);
       return 'flesh';
     }

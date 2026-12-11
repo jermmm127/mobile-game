@@ -107,5 +107,10 @@
     btn('bPhone', () => press('KeyT'));
     btn('bCrouch', () => { press('KeyC'); });
     btn('bNos', () => { I.nitroHeld = true; }, () => { I.nitroHeld = false; });
+    btn('bSteerL', () => { I.steerL = true; }, () => { I.steerL = false; });
+    btn('bSteerR', () => { I.steerR = true; }, () => { I.steerR = false; });
+    btn('bGas', () => { I.gas = true; }, () => { I.gas = false; });
+    btn('bRev', () => { I.rev = true; }, () => { I.rev = false; });
+    btn('bSwap', () => press('Swap'));
   };
 })();
