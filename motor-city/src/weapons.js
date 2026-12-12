@@ -61,6 +61,38 @@
     f.s.position.set(x, y, z); f.s.scale.setScalar(big ? 1.4 : 0.55 + Math.random() * 0.3); f.s.visible = true; f.life = 0.05;
     flashLight.position.set(x, y, z); flashLight.intensity = 2.2; flashLight.userData.t = 0.06;
   };
+  // ejected brass: tumbles out of the gun, bounces and rattles on the ground
+  const casings = [];
+  let casingGeo, shellGeo, brassMat, shellMat;
+  W.casing = function (x, y, z, rx, rz, shell) {
+    if (!casingGeo) {
+      casingGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.04, 6); shellGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.07, 7);
+      brassMat = new THREE.MeshLambertMaterial({ color: 0xd4a440, emissive: 0x2a1a00 }); shellMat = new THREE.MeshLambertMaterial({ color: 0xb01818 });
+    }
+    let c = casings.find((q) => q.life <= 0);
+    if (!c) { if (casings.length >= 48) c = casings.reduce((a, b) => (a.life < b.life ? a : b)); else { c = { m: new THREE.Mesh(casingGeo, brassMat) }; c.m.userData.sharedGeo = true; scene.add(c.m); casings.push(c); } }
+    c.m.geometry = shell ? shellGeo : casingGeo; c.m.material = shell ? shellMat : brassMat;
+    c.m.visible = true; c.m.position.set(x - rx * 0.15, y + 0.05, z - rz * 0.15);
+    const s = U.rand(2.2, 3.4);
+    c.vx = -rx * s + U.rand(-0.4, 0.4); c.vy = U.rand(2.2, 3.4); c.vz = -rz * s + U.rand(-0.4, 0.4);
+    c.sx = U.rand(-20, 20); c.sz = U.rand(-20, 20); c.life = 7; c.bounces = 0;
+  };
+  function updateCasings(dt) {
+    for (const c of casings) {
+      if (c.life <= 0) continue;
+      c.life -= dt;
+      if (c.life <= 0) { c.m.visible = false; continue; }
+      if (c.bounces > 3) continue;
+      const m = c.m, gy = MC.gore.groundY(m.position.x, m.position.z) - 0.01;
+      c.vy -= 14 * dt; m.position.x += c.vx * dt; m.position.y += c.vy * dt; m.position.z += c.vz * dt;
+      m.rotation.x += c.sx * dt; m.rotation.z += c.sz * dt;
+      if (m.position.y < gy) {
+        m.position.y = gy; c.vy = -c.vy * 0.35; c.vx *= 0.5; c.vz *= 0.5; c.sx *= 0.5; c.sz *= 0.5; c.bounces++;
+        if (c.bounces === 1 && MC.audio && MC.audio.tink && Math.abs(m.position.x - MC.player.x) + Math.abs(m.position.z - MC.player.z) < 12) MC.audio.tink();
+        if (c.bounces > 3) { m.rotation.set(0, Math.random() * 6, Math.PI / 2); m.position.y = gy + 0.01; }
+      }
+    }
+  }
   W.shake = function (a) { shake = Math.min(1.2, shake + a); };
   W.getShake = function () { return shake; };
 
@@ -81,6 +113,7 @@
     if (light.intensity > 0) light.intensity = Math.max(0, light.intensity - dt * 30);
     shake = Math.max(0, shake - dt * 2.5);
     updateProjectiles(dt);
+    updateCasings(dt);
   };
 
   // ------------------------------------------------------------------ ray casting against the world
@@ -173,8 +206,9 @@
   // ------------------------------------------------------------------ player fire
   W.fire = function (pl, def, origin, dir, muzzle) {
     const pellets = def.pellets || 1;
-    const moving = pl.speed > 1 ? 1.8 : 1;
-    const spread = (def.spread || 0) * (pl.aiming ? 0.55 : 1) * moving * (pl.isPlayer && MC.life ? 1 - MC.life.stat('shooting') * 0.004 : 1) * (pl.crouch ? 0.7 : 1);
+    // tactical accuracy: aim down sights, stop, crouch and control your bursts
+    const moving = pl.speed > 4 ? 2.6 : pl.speed > 1 ? 1.7 : 1;
+    const spread = (def.spread || 0) * (pl.aiming ? 0.4 : 1.5) * moving * (pl.isPlayer && MC.life ? 1 - MC.life.stat('shooting') * 0.004 : 1) * (pl.crouch ? 0.7 : 1) * (1 + (pl.bloom || 0)) * (pl.inCar ? 1.6 : 1);
     const minT = pl.camToPlayer || 0;
     let hitFlesh = false;
     for (let k = 0; k < pellets; k++) {
@@ -182,11 +216,15 @@
       _d.x += (Math.random() - 0.5) * 2 * spread; _d.y += (Math.random() - 0.5) * 2 * spread; _d.z += (Math.random() - 0.5) * 2 * spread;
       _d.normalize();
       const hit = W.raycast(origin, _d, def.range, { minT, ignoreCar: pl.inCar });
-      const r = hit.type ? W.applyHit(hit, _d, def, pl) : null;
+      // damage falls off past the weapon's effective range
+      const eff = def.range * (def.pellets ? 0.25 : 0.4);
+      const dd = hit.t > eff ? def.damage * U.lerp(1, def.pellets ? 0.25 : 0.55, U.clamp((hit.t - eff) / (def.range - eff), 0, 1)) : def.damage;
+      const r = hit.type ? W.applyHit(hit, _d, dd === def.damage ? def : Object.assign({}, def, { damage: dd }), pl) : null;
       if (r === 'flesh') hitFlesh = true;
       if (k < 3 || Math.random() < 0.4) W.tracer(muzzle.x, muzzle.y, muzzle.z, hit.point.x, hit.point.y, hit.point.z);
     }
-    W.flash(muzzle.x, muzzle.y, muzzle.z);
+    W.flash(muzzle.x, muzzle.y, muzzle.z, def.pellets || def.damage >= 70);
+    if (!def.melee && !def.stun) W.casing(muzzle.x, muzzle.y, muzzle.z, Math.cos(pl.h), -Math.sin(pl.h), !!def.pellets);
     MC.audio && MC.audio.gun(def.sound, pl.x, pl.z, true);
     MC.peds.alertAll(pl.x, pl.z, 45);
     MC.game.crime(0.15, pl.x, pl.z);

@@ -606,6 +606,7 @@
     const fl = Math.hypot(cf.x, cf.z) || 1;
     MC.veh.traffic(dt, pl.x, pl.z, cf.x / fl, cf.z / fl, G.maxCars);
     MC.peds.manage(dt, pl.x, pl.z, cf.x / fl, cf.z / fl, G.maxPeds);
+    MC.peds.updateLoose(dt);
     G.saveT = (G.saveT || 0) + dt; if (G.saveT > 20) { G.saveT = 0; MC.story.save(); }
     cullT -= dt;
     if (cullT <= 0) { cullT = 0.25; MC.city.cull(pl.x, pl.z, G.far); }
