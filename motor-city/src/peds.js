@@ -85,6 +85,7 @@
       // force-based dismemberment: light hits only wound; heavy close hits sever or burst the part
       const force = dmg * (W.dismember || 1);
       if (point) c.wound(part, point, force);
+      if (!c.dead && c.hp > 0 && !W.melee && !W.stun) this.injure(dmg, part, dx, dz, W, attacker, force);
       if (c.dead) { c.shove(dx * U.clamp(force / 10, 1.5, 7), 0.6, dz * U.clamp(force / 10, 1.5, 7), part, point); }
       else if (part) c.flinch(part, dx, dz, force);
       let blowTorso = false;
@@ -106,15 +107,96 @@
       if (blowTorso) { if (!c.dead) this.kill(dx, dz, 6, part, false, attacker); c.explodeAll(dx, dz, force / 25); return; }
       if (c.hp <= 0 && !c.dead) this.kill(dx, dz, (W.knock || 2) + U.clamp(force / 25, 0, 6), part, false, attacker, point);
       else if (!c.dead) {
+        if (this.state === 'downed') { if (attacker === MC.player) this.angry = true; return; }
         if (attacker === MC.player) { this.angry = true; if (this.gang) MC.rob.onGangHurt(this.gang); if (this.cop) { MC.game.lethal = true; MC.game.crime(1.5, this.x, this.z, true); } }
         if (this.armed || (this.brave && !this.cop && attacker === MC.player && U.chance(0.4))) this.state = 'fight';
         else this.panic(attacker ? attacker.x : this.x, attacker ? attacker.z : this.z);
       }
     }
+    // ---- wounds: where a bullet lands decides what happens to the body ----
+    injure(dmg, part, dx, dz, W, attacker, force) {
+      const c = this.char, inj = c.injury || (c.injury = {});
+      this.lastAttacker = attacker;
+      const k = U.clamp(dmg / 30, 0.4, 3);
+      const say = (lines, p) => { if (Math.random() < (p || 0.6)) MC.dialog.say(this, U.pick(lines), 2); };
+      const heavy = (W.knock || 2) >= 5 || force > 90;
+      if (part === 'legL' || part === 'legR') {
+        inj[part] = Math.min(1, (inj[part] || 0) + 0.45 * k);
+        this.bleed = (this.bleed || 0) + 0.45 * k;
+        say(['AAH! My leg!', 'I can\'t walk!', 'Fuck, my leg!', 'Aaagh!']);
+        if (heavy || inj[part] >= 0.85 || ((inj.legL || 0) > 0.3 && (inj.legR || 0) > 0.3)) this.goDown(dx, dz);
+      } else if (part === 'armL' || part === 'armR') {
+        inj[part] = Math.min(1, (inj[part] || 0) + 0.5 * k);
+        this.bleed = (this.bleed || 0) + 0.3 * k;
+        say(['My arm!', 'Agh! Shit!', 'I\'m hit!']);
+        if (part === 'armR' && this.armed && Math.random() < 0.45 + inj[part] * 0.4) this.dropGun();
+      } else if (part === 'torso') {
+        inj.gut = Math.min(1, (inj.gut || 0) + 0.4 * k);
+        this.bleed = (this.bleed || 0) + 0.9 * k;
+        say(['Ugh—', 'I\'m hit! I\'m hit!', 'Oh God...', 'AAGH!'], 0.5);
+        if (heavy || c.hp < 45 && Math.random() < 0.65) this.goDown(dx, dz);
+      } else if (part === 'head') { this.bleed = (this.bleed || 0) + 2.5; this.goDown(dx, dz); }
+      // stagger: knocked back a step, can't shoot for a moment
+      if (this.state !== 'downed') { const f = U.clamp(force / 30, 0.6, 3); this.stag = { t: 0.35, vx: dx * f, vz: dz * f }; this.fireT = Math.max(this.fireT, 0.55); }
+      this.limpF = 1 - Math.max(inj.legL || 0, inj.legR || 0) * 0.6;
+      if (this.home && this.state === 'idle') this.home = null;
+    }
+    goDown(dx, dz) {
+      if (this.state === 'downed' || this.dead) return;
+      this.state = 'downed'; this.char.downed = true; this.downT = 0; this.home = null; this.script = null;
+      this.stag = { t: 0.25, vx: (dx || 0) * 1.5, vz: (dz || 0) * 1.5 };
+      this.bleed = (this.bleed || 0) * 1.3 + 0.4;
+      this.fireT = U.rand(1.5, 3);
+      this.crawlT = U.rand(3, 7);
+      // only hardened shooters keep fighting from the ground
+      this.shootDown = this.armed && (this.cop || this.gang || this.role === 'guard') && Math.random() < 0.6;
+      MC.gore.decal(this.x, this.z, U.rand(0.9, 1.5), true);
+      MC.audio && MC.audio.scream && Math.random() < 0.6 && MC.audio.scream(this.x, this.z);
+      MC.dialog.say(this, U.pick(['AAAH! Help me!', 'I\'m bleeding... I\'m bleeding!', 'Please! Please don\'t!', 'Somebody call 911!', 'Oh God, oh God...']), 2.5);
+    }
+    dropGun() {
+      const c = this.char;
+      if (c.weaponMesh) {
+        const m = c.weaponMesh, wp = new THREE.Vector3(), q = new THREE.Quaternion();
+        m.getWorldPosition(wp); m.getWorldQuaternion(q);
+        c.setWeapon(null);
+        const g = MC.makeGunMesh(this.armed);
+        g.position.copy(wp); g.quaternion.copy(q); MC.scene.add(g);
+        PD.loose.push({ m: g, vx: U.rand(-1, 1), vy: 1.5, vz: U.rand(-1, 1), t: 0, kind: this.armed, spin: U.rand(-8, 8) });
+        if (PD.loose.length > 12) { const o = PD.loose.shift(); MC.scene.remove(o.m); }
+      }
+      this.armed = null; this.disarmed = true;
+      if (this.state !== 'downed') { this.state = 'flee'; this.threatX = MC.player.x; this.threatZ = MC.player.z; this.stateT = 12; }
+    }
+    // blood loss: hp drains while bleeding, limbs slowly clot, a gut wound doesn't
+    bleedOut(dt) {
+      const c = this.char;
+      if (!this.bleed || c.dead) return;
+      const inj = c.injury || {};
+      c.hp -= this.bleed * dt * (this.state === 'downed' ? 1.25 : 1) * (this.speed > 3 ? 1.4 : 1);
+      if (!inj.gut && this.state !== 'downed') this.bleed = Math.max(0, this.bleed - dt * 0.06);
+      this.dripT = (this.dripT || 0) - dt;
+      if (this.dripT <= 0) {
+        this.dripT = U.clamp(0.9 / this.bleed, 0.12, 1.2);
+        const y = this.state === 'downed' ? this.y + 0.45 : this.y + (inj.gut ? 0.95 : 0.7);
+        MC.gore.burst(this.x + U.rand(-0.1, 0.1), y, this.z + U.rand(-0.1, 0.1), 0, -0.2, 0, 1 + (this.bleed > 1.5 ? 1 : 0), 0.6, 0.3, Math.random() < 0.5 ? 0 : 3);
+        if (this.state === 'downed' ? Math.random() < 0.25 : Math.hypot(this.x - (this.dripX || 0), this.z - (this.dripZ || 0)) > 0.7) {
+          this.dripX = this.x; this.dripZ = this.z;
+          MC.gore.decal(this.x + U.rand(-0.15, 0.15), this.z + U.rand(-0.15, 0.15), this.state === 'downed' ? U.rand(0.35, 0.7) : U.rand(0.12, 0.3) * Math.min(2, this.bleed));
+        }
+      }
+      if (c.hp < 30 && this.state !== 'downed' && Math.random() < dt * 0.6) this.goDown(0, 0);
+      if (c.hp <= 0) {
+        this.bledOut = true;
+        if (Math.random() < 0.5) MC.dialog.say(this, U.pick(['...mama...', 'I don\'t wanna die...', '...cold...', 'Tell my... ']), 2.5);
+        this.kill(0, 0, 0.4, 'torso', false, this.lastAttacker || undefined);
+      }
+    }
     kill(dx, dz, force, part, silent, attacker, point) {
       if (this.char.dead) return;
+      this.char.downed = false;
       this.char.die(dx, dz, force, part, point);
-      if (!silent && attacker === MC.player) MC.game.killFx && MC.game.killFx(this, part, force);
+      if (!silent && attacker === MC.player && !this.bledOut) MC.game.killFx && MC.game.killFx(this, part, force);
       this.state = 'dead';
       this.deadT = 0;
       if (!silent && (attacker === MC.player || attacker === undefined)) MC.game.onKill(this);
@@ -130,6 +212,7 @@
       if (d < 0.05) { this.speed = 0; return d; }
       const th = Math.atan2(dx, dz);
       this.h += U.clamp(U.angDiff(this.h, th), -dt * 8, dt * 8);
+      spd *= this.limpF || 1;
       const step = Math.min(d, spd * dt);
       this.x += Math.sin(this.h) * step; this.z += Math.cos(this.h) * step;
       this.speed = spd;
@@ -169,6 +252,10 @@
         this.deadT += dt;
         return;
       }
+      this.bleedOut(dt);
+      if (c.dead) return;
+      if (this.stag && this.stag.t > 0) { this.stag.t -= dt; this.x += this.stag.vx * dt; this.z += this.stag.vz * dt; this.stag.vx *= 0.9; this.stag.vz *= 0.9; }
+      if (this.state === 'downed') { this.downedUpdate(dt); return; }
       if (this.stunT > 0) {
         this.stunT -= dt;
         const g = c.group;
@@ -299,16 +386,45 @@
       c.animate(dt, this.speed, aim, 0);
       if (this.role === 'addict' && c.parts.torso.parent === c.group) { c.parts.torso.rotation.x += 0.35; if (c.parts.head.parent === c.group) { c.parts.head.position.z = 0.16; c.parts.head.position.y -= 0.05; } }
     }
+    downedUpdate(dt) {
+      const c = this.char, pl = MC.player;
+      this.downT += dt;
+      this.y = U.lerp(this.y, MC.city.interiorAt(this.x, this.z) ? 0.17 : M.groundH(this.x, this.z), Math.min(1, dt * 12));
+      const tx = pl.inCar ? pl.inCar.x : pl.x, tz = pl.inCar ? pl.inCar.z : pl.z, d = Math.hypot(tx - this.x, tz - this.z);
+      let aim = 0;
+      this.speed = 0;
+      const face = Math.atan2(tx - this.x, tz - this.z);
+      if (this.shootDown && this.armed && !pl.dead && d < 35) {
+        // still dangerous: turns toward you and fires weak, slow shots from the ground
+        this.h += U.clamp(U.angDiff(this.h, face), -dt * 2, dt * 2);
+        aim = 1;
+        this.fireT -= dt;
+        if (this.fireT <= 0 && Math.abs(U.angDiff(this.h, face)) < 0.3 && this.los(tx, tz, d)) { this.fireT = U.rand(1.4, 2.8); this.shoot(tx, tz, d, 0.45); }
+      } else if (this.crawlT > 0 && c.hp > 15) {
+        // scoot backwards away from the shooter, leaving a smear
+        this.crawlT -= dt;
+        this.h += U.clamp(U.angDiff(this.h, face), -dt * 1.5, dt * 1.5);
+        this.x -= Math.sin(this.h) * 0.35 * dt; this.z -= Math.cos(this.h) * 0.35 * dt;
+        this.speed = 0.35;
+        this.collide();
+      } else this.h += U.clamp(U.angDiff(this.h, face), -dt, dt) * 0.3;
+      this.moanT = (this.moanT || U.rand(3, 6)) - dt;
+      if (this.moanT <= 0) { this.moanT = U.rand(4, 8); if (d < 30) MC.dialog.say(this, U.pick(['Help...', 'Somebody... please...', 'Ahh... it hurts...', 'Why\'d you do that, man...', 'I can\'t feel my legs...', '*groans*']), 2); }
+      this.sync();
+      c.animate(dt, this.speed, aim, 0);
+    }
     los(tx, tz, d) {
       const dx = (tx - this.x) / d, dz = (tz - this.z) / d;
       const hit = M.rayCols(this.x, this.y + 1.5, this.z, dx, 0, dz, d - 0.5);
       return !hit;
     }
-    shoot(tx, tz, d) {
+    shoot(tx, tz, d, accMul) {
       const pl = MC.player;
       const W = MC.weapons.DEFS[this.armed] || MC.weapons.DEFS.pistol;
       const mx = this.x + Math.sin(this.h) * 0.6, mz = this.z + Math.cos(this.h) * 0.6, my = this.y + 1.45;
-      let acc = U.clamp(0.7 - d / 45, 0.08, 0.55) * (this.cop ? 0.72 : 1);
+      let acc = U.clamp(0.7 - d / 45, 0.08, 0.55) * (this.cop ? 0.72 : 1) * (accMul || 1);
+      const inj = this.char.injury;
+      if (inj) acc *= (1 - (inj.armR || 0) * 0.5) * (1 - Math.min(0.5, (this.bleed || 0) * 0.15));
       if (pl.speed > 3) acc *= 0.7;
       if (pl.inCar) acc *= 0.75;
       if (pl.crouch) acc *= 0.55;
@@ -319,6 +435,8 @@
       const ex = tx + (hit ? 0 : U.rand(-1.5, 1.5)), ez = tz + (hit ? 0 : U.rand(-1.5, 1.5));
       MC.weapons.tracer(mx, my, mz, ex, ty, ez);
       MC.weapons.flash(mx, my, mz);
+      this.char.kick = 0.7;
+      if (Math.abs(this.x - pl.x) + Math.abs(this.z - pl.z) < 40) MC.weapons.casing(mx, my, mz, Math.cos(this.h), -Math.sin(this.h), W.pellets ? 1 : 0);
       MC.audio && MC.audio.gun(W.sound || 'pistol', this.x, this.z);
       if (hit) {
         const dmg = (W.npcDamage || 10) * (this.cop ? 0.6 : 0.85);
@@ -329,6 +447,26 @@
     }
   }
   PD.Ped = Ped;
+  PD.loose = [];
+  // dropped guns: tumble to the ground, walk over one to take its ammo
+  PD.updateLoose = function (dt) {
+    const pl = MC.player;
+    for (let i = PD.loose.length - 1; i >= 0; i--) {
+      const o = PD.loose[i], m = o.m;
+      o.t += dt;
+      const gy = MC.gore.groundY(m.position.x, m.position.z) + 0.03;
+      if (m.position.y > gy || o.vy > 0) {
+        o.vy -= 14 * dt; m.position.x += o.vx * dt; m.position.y += o.vy * dt; m.position.z += o.vz * dt; m.rotation.z += o.spin * dt;
+        if (m.position.y <= gy) { m.position.y = gy; if (Math.abs(o.vy) > 2) { o.vy *= -0.3; o.vx *= 0.5; o.vz *= 0.5; o.spin *= 0.4; MC.audio && MC.audio.click && MC.audio.click(); } else { o.vy = 0; o.vx = o.vz = 0; m.rotation.set(Math.PI / 2, m.rotation.y, 0); } }
+      }
+      if (!pl.inCar && !pl.dead && o.t > 0.6 && Math.hypot(m.position.x - pl.x, m.position.z - pl.z) < 1.1) {
+        const inv = pl.inventory[o.kind], def = MC.weapons.DEFS[o.kind];
+        if (inv && def) { const got = !inv.owned; inv.owned = true; inv.reserve += def.mag || 10; MC.hud.toast(got ? `Picked up ${def.name}` : `+${def.mag} ${def.name} ammo`, 1200); MC.audio && MC.audio.reload && MC.audio.reload(); }
+        MC.scene.remove(m); PD.loose.splice(i, 1); continue;
+      }
+      if (o.t > 90) { MC.scene.remove(m); PD.loose.splice(i, 1); }
+    }
+  };
 
   PD.spawnDriver = function (car) {
     const p = new Ped({ role: car.type === 'police' ? 'cop' : 'driver', state: 'walk' });

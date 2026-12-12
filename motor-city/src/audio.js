@@ -42,7 +42,14 @@
     const g = GUN[kind] || GUN.pistol, v = own ? 1 : vol(x, z, 0.9);
     noise(g[0], g[1], 0.8, 0.55 * g[2] * v);
     tone(g[3], g[4], g[0] * 0.8, 0.5 * v * g[2], 'triangle');
+    // your own shots get weight: sharp crack, chest thump and a short street echo
+    if (own) {
+      noise(0.03, 6000, 0.7, 0.35 * g[2], 'highpass');
+      tone(120, 38, 0.2, 0.55 * g[2], 'sine');
+      setTimeout(() => noise(0.45, 900, 0.5, 0.12 * g[2]), 70);
+    }
   };
+  A.tink = function () { tone(3400 + Math.random() * 900, 2600, 0.05, 0.05, 'triangle'); setTimeout(() => tone(3000 + Math.random() * 600, 2400, 0.04, 0.03, 'triangle'), 90); };
   A.explosion = function (x, z) {
     const v = vol(x, z, 1.4);
     noise(1.6, 600, 0.5, 0.9 * v); noise(0.5, 3000, 0.5, 0.3 * v); tone(80, 25, 1.2, 0.8 * v);

@@ -525,6 +525,11 @@
       const fl = this.fl;
       let flT = 0;
       if (fl) { fl.t -= dt; flT = fl.t > 0 ? Math.sin((1 - fl.t / fl.d) * Math.PI) * fl.f : 0; if (fl.t <= 0) this.fl = null; }
+      if (this.kick) this.kick = Math.max(0, this.kick - dt * 9);
+      if (this.downed) { this.downedPose(dt, speed, aim, pitch, flT); return; }
+      // wounds (set by the owner): limp on a hurt leg, hunch over a gut shot, hurt arm hangs
+      const inj = this.injury || {}, gut = inj.gut || 0;
+      const limpL = inj.legL || 0, limpR = inj.legR || 0;
       // idle: breathing, weight shift onto one hip, occasional glance
       const idle = !moving && !aim && !air;
       const breathe = Math.sin(this.t * 1.7) * 0.012;
@@ -541,6 +546,9 @@
         const ph = side * sn, vel = side * cs;            // +ph: this leg forward
         let hipX = -amp * ph * fwdK * mv, hipZ = side * 0.0 + amp * ph * sideK * 0.55 * mv * (side > 0 ? 1 : 1);
         let knee = (Math.max(0, vel) * swingK + stanceK) * mv;   // knee bends while the leg swings forward
+        const hurt = n === 'legL' ? limpL : limpR;
+        if (hurt && moving) { hipX *= 1 - hurt * 0.55; knee *= 1 - hurt * 0.7; }
+        if (fl && fl.leg === n) { knee += flT * 1.3; hipX -= flT * 0.35; }
         if (air) { hipX = side > 0 ? -0.65 : -0.15; knee = side > 0 ? 1.1 : 0.55; }
         if (idle) { hipX = 0; knee = 0.03 + Math.max(0, side * shift) * 0.5; hipZ = shift * 0.4 + side * 0.035; }
         else if (!moving && aim && !sit) hipZ = side * 0.07;
@@ -584,14 +592,21 @@
         arm('armL', sn * aa * 1.0 + sway + (fwdK < 0 ? 0 : 0), 0, -out - shift * 0.3, elb - Math.max(0, -sn) * r * 0.35);
         arm('armR', -sn * aa * 1.0 - sway, 0, out - shift * 0.3, elb - Math.max(0, sn) * r * 0.35);
       }
+      // wounded: free hand presses on the gut wound, a shot arm hangs
+      if (gut > 0.05 && aim !== 2 && aim !== 3 && aim !== 5) arm('armL', -0.32, -1.25, 0.14, -1.85);
+      for (const n of ['armL', 'armR']) if ((inj[n] || 0) > 0.3 && !(n === 'armR' && aim) && !(n === 'armL' && gut > 0.05)) arm(n, 0.08 + Math.sin(this.t * 2) * 0.03, 0, n === 'armL' ? -0.04 : 0.04, -0.12);
+      if (this.kick && (aim === 1 || aim === 2)) { if (att('armR')) p.armR.rotation.x -= this.kick * 0.55; if (att('armL')) p.armL.rotation.x -= this.kick * 0.45; }
       if (fl && fl.arm && att(fl.arm)) p[fl.arm].rotation.z += (fl.arm === 'armL' ? 1 : -1) * flT * 0.9;
       // torso: lean into runs, counter-twist against the legs, lean into turns, flinch from hits
       const yaw = G.rotation.y, dyaw = U.angDiff(this.lastYaw === undefined ? yaw : this.lastYaw, yaw);
       this.lastYaw = yaw;
       this.turnLean = (this.turnLean || 0) + (U.clamp(-dyaw / Math.max(dt, 1e-3) * speed * 0.012, -0.22, 0.22) - (this.turnLean || 0)) * Math.min(1, dt * 6);
-      const lean = (moving ? 0.03 + r * 0.2 : 0) * fwdK + cr * 0.35 + land * 0.25 - flT * (fl && fl.back ? 0.32 : -0.2);
+      // limp: the body dips and tilts over the bad leg while it carries weight
+      const limpSide = limpL > limpR ? 1 : -1, limpAmt = Math.max(limpL, limpR) * mv;
+      const onBad = Math.max(0, -limpSide * sn);
+      const lean = (moving ? 0.03 + r * 0.2 : 0) * fwdK + cr * 0.35 + land * 0.25 - flT * (fl && fl.back ? 0.32 : -0.2) + gut * 0.3 + limpAmt * onBad * 0.12;
       const twist = moving && !aim ? -sn * (0.07 + r * 0.08) * mv : aim === 2 ? 0.22 : 0;
-      const tilt = shift * 0.3 + this.turnLean + (fl ? flT * fl.side * 0.25 : 0) + (fem && moving ? sn * 0.03 * (1 - r) : 0);
+      const tilt = shift * 0.3 + this.turnLean + (fl ? flT * fl.side * 0.25 : 0) + (fem && moving ? sn * 0.03 * (1 - r) : 0) + limpSide * limpAmt * onBad * 0.16;
       const tq = this._tq || (this._tq = new THREE.Euler(0, 0, 0, 'YXZ'));
       if (att('torso')) {
         L(p.torso, 'x', lean); L(p.torso, 'y', twist); L(p.torso, 'z', tilt);
@@ -600,7 +615,7 @@
       // pelvis height: highest at mid-stance when walking, mid-flight when running
       const bobA = (0.018 + r * 0.035) * mv;
       const bob = bobA * Math.cos(this.phase * 2) * (1 - 2 * r) + (moving ? 0 : breathe * 0.3);
-      const drop = sit ? 0.42 : cr * 0.42 + land * 0.12 + (moving ? 0.012 * mv : 0) + r * 0.03;
+      const drop = sit ? 0.42 : cr * 0.42 + land * 0.12 + (moving ? 0.012 * mv : 0) + r * 0.03 + limpAmt * onBad * 0.07 + gut * 0.03 + (fl && fl.leg ? flT * 0.1 : 0);
       const sway = moving ? sn * (fem ? 0.022 : 0.012) * (1 - r) * mv : shift * 0.4;
       const ty = 0.95 + bob - drop;
       p.torso.position.set(sway, ty, 0);
@@ -619,13 +634,51 @@
       }
       for (const n of ['legL', 'legR']) if (att(n)) { p[n].position.y = 0.95 - drop + bob * 0.2; p[n].position.x = (n === 'legL' ? 0.1 : -0.1) + sway; p[n].position.z = sit ? 0.05 : 0; }
     }
+    // wounded on the ground: sitting propped on one arm, legs out, the other hand on the wound;
+    // scoots backwards when moving and can still raise a pistol (aim 1)
+    downedPose(dt, speed, aim, pitch, flT) {
+      const p = this.parts, G = this.group, k = Math.min(1, dt * 7);
+      const att = (n) => p[n].parent === G;
+      const L = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * k; };
+      const inj = this.injury || {};
+      const moving = speed > 0.05;
+      if (moving) this.phase += dt * 5.5;
+      const sn = Math.sin(this.phase), w = Math.sin(this.t * 2.6) * 0.06 + Math.sin(this.t * 6.1) * 0.02;
+      for (const [n, side] of [['legL', 1], ['legR', -1]]) {
+        if (!att(n)) continue;
+        const bad = (inj[n] || 0) > 0.3;
+        const push = moving && !bad ? Math.max(0, side * sn) : 0;
+        L(p[n], 'x', -1.4 + push * 0.35 + (bad ? 0.1 : 0)); L(p[n], 'z', side * (0.12 + (bad ? 0.05 : 0)));
+        L(p[n].userData.lower, 'x', (bad ? 0.1 : 0.35) + push * 1.1);
+        if (p[n].userData.foot) L(p[n].userData.foot, 'x', bad ? 0.5 : 0.1);
+        p[n].position.set(side * 0.1, 0.24, 0.05);
+      }
+      const lean = -0.42 + w * 0.4 - (flT || 0) * 0.3, tilt = w * 0.6 + (inj.legL ? -0.08 : inj.legR ? 0.08 : 0);
+      if (att('torso')) { L(p.torso, 'x', lean); L(p.torso, 'y', 0); L(p.torso, 'z', tilt); }
+      const ty = 0.24;
+      p.torso.position.set(0, ty, 0);
+      const tq = this._tq || (this._tq = new THREE.Euler(0, 0, 0, 'YXZ'));
+      tq.set(p.torso.rotation.x, p.torso.rotation.y, p.torso.rotation.z, 'YXZ');
+      const v = this._tv || (this._tv = new THREE.Vector3());
+      const put = (o, sx, sy, sz) => { v.set(sx, sy - 0.95, sz).applyEuler(tq); o.position.set(v.x, ty + v.y, v.z); };
+      const arm = (n, x, y, z, e) => { if (!att(n)) return; L(p[n], 'x', x); L(p[n], 'y', y); L(p[n], 'z', z); L(p[n].userData.lower, 'x', e); };
+      if (att('armL')) put(p.armL, 0.235, 1.5, 0);
+      if (att('armR')) put(p.armR, -0.235, 1.5, 0);
+      // support arm behind, planted on the ground
+      arm('armL', 0.75 + (moving ? sn * 0.25 : 0), 0, -0.35, -0.15);
+      if (aim === 1 || aim === 2) arm('armR', -Math.PI / 2 - (pitch || 0) - lean, 0.12, 0, -0.05);
+      else arm('armR', -0.55 + w, 1.2, -0.12, -1.8);            // hand pressed on the wound
+      if (this.kick && att('armR')) p.armR.rotation.x -= this.kick * 0.5;
+      if (att('head')) { put(p.head, 0, 1.58, 0); L(p.head, 'x', -lean * 0.8 - 0.1 + w); L(p.head, 'y', Math.sin(this.t * 0.9) * 0.3); L(p.head, 'z', -tilt * 0.4); }
+    }
     // short procedural recoil from being hit (alive). part: which part was hit; dx,dz: shot direction
     flinch(part, dx, dz, force) {
       if (this.dead) return;
       const h = this.group.rotation.y, fx = Math.sin(h), fz = Math.cos(h);
       const back = dx * fx + dz * fz > 0;      // shot from the front pushes the chest back
       const side = dx * Math.cos(h) - dz * Math.sin(h) > 0 ? 1 : -1;
-      this.fl = { t: 0.3, d: 0.3, f: U.clamp(0.5 + (force || 20) / 80, 0.5, 1.4), back, side, head: part === 'head', arm: part === 'armL' || part === 'armR' ? part : null };
+      const d = U.clamp(0.28 + (force || 20) / 300, 0.28, 0.55);
+      this.fl = { t: d, d, f: U.clamp(0.6 + (force || 20) / 60, 0.6, 1.7), back, side, head: part === 'head', arm: part === 'armL' || part === 'armR' ? part : null, leg: part === 'legL' || part === 'legR' ? part : null };
     }
     // ----- death -----
     die(dirX, dirZ, force, part, point) {

@@ -675,7 +675,7 @@
           s.spawned = true; s.list = [];
           for (let k = 0; k < s.n; k++) { const a = (k / s.n) * Math.PI * 2; s.list.push(spawnEnemy(s.x + Math.sin(a) * U.rand(4, 12), s.z + Math.cos(a) * U.rand(4, 12), s.gang, null, k === 0 ? s.boss : null)); }
         }
-        if (s.spawned) { const alive = s.list.filter((p) => !p.dead && !p.removed).length; ST.missionLabel = `${s.label} — ${alive} left`; if (!alive) nextStep(); }
+        if (s.spawned) { const alive = s.list.filter((p) => !p.dead && !p.removed && !(p.state === 'downed' && !p.shootDown)).length; ST.missionLabel = `${s.label} — ${alive} left`; if (!alive) nextStep(); }
         break;
       }
       case 'defend': {

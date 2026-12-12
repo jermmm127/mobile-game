@@ -523,9 +523,22 @@
   }
 
   // ------------------------------------------------------------------ weapons
+  const xh = document.getElementById('xhair');
   function weaponUpdate(dt, t) {
     const def = P.def(), inv = P.inventory[P.weapon];
     P.fireT -= dt;
+    if (P.recoilPend > 1e-4) {
+      const f = Math.min(1, dt * 28), take = P.recoilPend * f, ty = (P.recoilYaw || 0) * f;
+      P.recoilPend -= take; P.recoilYaw -= ty; P.camPitch += take; P.camYaw += ty; P.recoilDebt = (P.recoilDebt || 0) + take * 0.6;
+    } else if (P.recoilDebt > 1e-4 && t - P.lastShot > 0.12) { const back = P.recoilDebt * Math.min(1, dt * 7); P.recoilDebt -= back; P.camPitch -= back; }
+    P.bloom = Math.max(0, (P.bloom || 0) - dt * (P.aiming ? 3.2 : 2.2));
+    // crosshair opens up with the real spread (moving, hip fire, bloom)
+    if (xh && !def.melee) {
+      const mv = P.speed > 4 ? 2.6 : P.speed > 1 ? 1.7 : 1;
+      const sp = (def.spread || 0) * (P.aiming ? 0.4 : 1.5) * mv * (P.crouch ? 0.7 : 1) * (1 + P.bloom);
+      const px = Math.round(22 + Math.min(120, sp * innerHeight / (2 * Math.tan(P.camera.fov * Math.PI / 360))) * 2);
+      if (px !== xh._px) { xh._px = px; xh.style.width = xh.style.height = px + 'px'; }
+    }
     if (P.meleeT > 0) P.meleeT -= dt;
     if (P.reloadT > 0) {
       P.reloadT -= dt;
@@ -578,8 +591,13 @@
     }
     const flesh = MC.weapons.fire(P, def, origin, dir, muzzle);
     if (flesh) { MC.hud.hitmarker(); MC.life && MC.life.onHit(); }
-    P.camPitch += def.recoil || 0;
-    P.camYaw += (Math.random() - 0.5) * (def.recoil || 0) * 0.5;
+    // recoil: kick climbs over a few frames, partly settles back; consecutive shots bloom the spread
+    const rc = (def.recoil || 0) * (P.aiming ? 0.85 : 1.15) * (P.crouch ? 0.7 : 1);
+    P.recoilPend = (P.recoilPend || 0) + rc * 1.35;
+    P.recoilYaw = (P.recoilYaw || 0) + (Math.random() - 0.38) * rc * 0.8;
+    P.bloom = Math.min(2.5, (P.bloom || 0) + rc * 14 + (def.pellets ? 0.6 : 0));
+    P.char.kick = Math.min(1.3, (P.char.kick || 0) + 0.35 + rc * 8);
+    if (!def.zoom) { cam.fov -= rc * 30 + 0.6; cam.updateProjectionMatrix(); }
     if (inv.mag <= 0 && inv.reserve > 0) startReload(def);
   }
   function startReload(def) {
