@@ -283,6 +283,7 @@
     if (I.lookX || I.lookY) P.freeLookT = 1.6;
     P.camYaw -= I.lookX * sens;
     P.camPitch = U.clamp(P.camPitch - I.lookY * sens, -1.2, 1.0);
+    P.lookMag = Math.abs(I.lookX) + Math.abs(I.lookY);
     I.lookX = 0; I.lookY = 0;
     P.freeLookT -= dt;
     if (MC.dialog.open) { I.lookX = 0; I.lookY = 0; }
@@ -331,7 +332,7 @@
       else { const c = P.nearestCar(); if (c) P.enterCar(c); }
     }
     if (P.inCar) driveUpdate(dt, time);
-    else footUpdate(dt, time);
+    else { lockUpdate(dt); footUpdate(dt, time); }
     weaponUpdate(dt, time);
     if (I.consume('KeyE')) { if (MC.life && MC.life.use()) { /* handled */ } else if (!P.inCar) MC.game.interact(); else if (MC.svc.autoPrompt()) MC.svc.autoMenu(); }
   };
@@ -406,7 +407,7 @@
     g.position.set(P.x, P.y, P.z);
     g.rotation.y = P.h;
     if (P.selfie) { P.h = P.camYaw + Math.PI; g.rotation.y = P.h; }
-    const aimMode = P.selfie ? 6 : P.photo ? 0 : P.aiming || time() - P.lastShot < 0.6 ? P.def().aim || (P.def().melee ? 0 : 1) : 0;
+    const aimMode = P.selfie ? 6 : P.photo ? 0 : P.aiming || time() - P.lastShot < 1.5 ? P.def().aim || (P.def().melee ? 0 : 1) : 0;
     P.char.crouchTarget = P.crouch || P.rollT > 0 ? 1 : 0;
     P.char.airborne = P.y > gy + 0.25 && P.vy !== 0;
     P.char.moveRel = P.speed > 0.3 ? U.angDiff(P.h, Math.atan2(vx - P.kx, vz - P.kz)) : 0;
@@ -498,8 +499,10 @@
     const yaw = P.camYaw, pitch = P.camPitch;
     fwd.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const rx = -Math.cos(yaw), rz = Math.sin(yaw);
-    const shoulder = driving ? 0 : P.aiming ? 0.62 : 0.5;
-    const pivot = tmp.set(P.x, P.y + (driving ? 1.9 : 1.6), P.z);
+    // over-the-shoulder: slides right and tightens in smoothly when aiming
+    P.shS = U.lerp(P.shS === undefined ? 0.5 : P.shS, driving ? 0 : P.aiming ? 0.72 : 0.48, Math.min(1, dt * 9));
+    const shoulder = P.shS;
+    const pivot = tmp.set(P.x, P.y + (driving ? 1.9 : 1.6 + (P.aiming ? 0.04 : 0)), P.z);
     if (!driving) { pivot.x += rx * shoulder; pivot.z += rz * shoulder; }
     P.camDist = U.lerp(P.camDist || dist, dist, Math.min(1, dt * 8));
     let d = P.camDist;
@@ -524,6 +527,40 @@
 
   // ------------------------------------------------------------------ weapons
   const xh = document.getElementById('xhair');
+  // ---- target lock (aim snaps onto the nearest person in front; move the stick/mouse hard to free-aim)
+  function findLock() {
+    const f = P.camFwd || fwd, cp = P.camera.position;
+    let best = null, bs = 1e9;
+    for (const q of MC.peds.list) {
+      if (q.dead || q.inCar || q.removed || !q.char.group.visible) continue;
+      const dx = q.x - P.x, dz = q.z - P.z, d = Math.hypot(dx, dz);
+      if (d > 50 || d < 0.8) continue;
+      const tx = q.x - cp.x, ty = q.y + 1.2 - cp.y, tz = q.z - cp.z, td = Math.hypot(tx, ty, tz);
+      const dot = (tx * f.x + ty * f.y + tz * f.z) / td;
+      if (dot < 0.86) continue;
+      if (!q.los(P.x, P.z, d)) continue;
+      const hostile = q.state === 'fight' || (q.state === 'downed' && q.shootDown) || q.storyEnemy;
+      const score = (1 - dot) * 40 + d * 0.04 - (hostile ? 1.2 : 0) + (q.state === 'downed' ? 0.6 : 0);
+      if (score < bs) { bs = score; best = q; }
+    }
+    return best;
+  }
+  function lockUpdate(dt) {
+    const was = P._wasAim; P._wasAim = P.aiming;
+    const def = P.def();
+    if (!P.aiming || def.melee || def.zoom || def.throwable || MC.game.settings.lockon === 0) { P.lock = null; return; }
+    if (!was) { P.lock = findLock(); P.lockBreak = 0; }
+    const q = P.lock;
+    if (!q) return;
+    if (q.dead || q.removed || q.inCar || Math.hypot(q.x - P.x, q.z - P.z) > 60) { P.lock = null; return; }
+    P.lockBreak = Math.max(0, (P.lockBreak || 0) + (P.lookMag || 0) - dt * 40);
+    if (P.lockBreak > (I.touch ? 110 : 70)) { P.lock = null; return; }
+    const cp = P.camera.position, ty = q.y + (q.state === 'downed' ? 0.6 : 1.28);
+    const dx = q.x - cp.x, dy = ty - cp.y, dz = q.z - cp.z, d = Math.hypot(dx, dy, dz);
+    const k = Math.min(1, dt * 12);
+    P.camYaw += U.angDiff(P.camYaw, Math.atan2(dx, dz)) * k;
+    P.camPitch += (Math.asin(U.clamp(dy / d, -1, 1)) - P.camPitch) * k;
+  }
   function weaponUpdate(dt, t) {
     const def = P.def(), inv = P.inventory[P.weapon];
     P.fireT -= dt;
@@ -532,10 +569,18 @@
       P.recoilPend -= take; P.recoilYaw -= ty; P.camPitch += take; P.camYaw += ty; P.recoilDebt = (P.recoilDebt || 0) + take * 0.6;
     } else if (P.recoilDebt > 1e-4 && t - P.lastShot > 0.12) { const back = P.recoilDebt * Math.min(1, dt * 7); P.recoilDebt -= back; P.camPitch -= back; }
     P.bloom = Math.max(0, (P.bloom || 0) - dt * (P.aiming ? 3.2 : 2.2));
-    // crosshair opens up with the real spread (moving, hip fire, bloom)
+    // crosshair opens up with the real spread (moving, hip fire, bloom); turns red over a person
     if (xh && !def.melee) {
-      const mv = P.speed > 4 ? 2.6 : P.speed > 1 ? 1.7 : 1;
-      const sp = (def.spread || 0) * (P.aiming ? 0.4 : 1.5) * mv * (P.crouch ? 0.7 : 1) * (1 + P.bloom);
+      const mv = P.speed > 4 ? 1.9 : P.speed > 1 ? 1.35 : 1;
+      const sp = (def.spread || 0) * (P.aiming ? 0.45 : 1) * mv * (P.crouch ? 0.7 : 1) * (1 + P.bloom) * (P.lock ? 0.7 : 1);
+      P.retT = (P.retT || 0) - dt;
+      if (P.retT <= 0 && P.camFwd && !P.inCar) {
+        P.retT = 0.08;
+        const h = MC.weapons.raycast(P.camera.position, P.camFwd, def.range || 100, { minT: P.camToPlayer, noProps: true });
+        const on = h.type === 'char' && !h.ped.dead;
+        xh.classList.toggle('enemy', on);
+        xh.classList.toggle('lock', !!P.lock);
+      }
       const px = Math.round(22 + Math.min(120, sp * innerHeight / (2 * Math.tan(P.camera.fov * Math.PI / 360))) * 2);
       if (px !== xh._px) { xh._px = px; xh.style.width = xh.style.height = px + 'px'; }
     }
@@ -595,7 +640,7 @@
     const rc = (def.recoil || 0) * (P.aiming ? 0.85 : 1.15) * (P.crouch ? 0.7 : 1);
     P.recoilPend = (P.recoilPend || 0) + rc * 1.35;
     P.recoilYaw = (P.recoilYaw || 0) + (Math.random() - 0.38) * rc * 0.8;
-    P.bloom = Math.min(2.5, (P.bloom || 0) + rc * 14 + (def.pellets ? 0.6 : 0));
+    P.bloom = Math.min(2, (P.bloom || 0) + rc * 9 + (def.pellets ? 0.4 : 0));
     P.char.kick = Math.min(1.3, (P.char.kick || 0) + 0.35 + rc * 8);
     if (!def.zoom) { cam.fov -= rc * 30 + 0.6; cam.updateProjectionMatrix(); }
     if (inv.mag <= 0 && inv.reserve > 0) startReload(def);
