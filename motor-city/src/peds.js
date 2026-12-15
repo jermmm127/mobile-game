@@ -80,7 +80,7 @@
       const c = this.char;
       if (this.inCar) return;
       const W = weapon || {};
-      const mult = part === 'head' ? 4 : part === 'torso' ? 1 : 0.7;
+      const mult = part === 'head' ? 4 : part === 'torso' ? 1.3 : 0.75;
       c.hp -= dmg * mult;
       // force-based dismemberment: light hits only wound; heavy close hits sever or burst the part
       const force = dmg * (W.dismember || 1);

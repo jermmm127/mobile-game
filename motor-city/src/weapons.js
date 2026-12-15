@@ -207,8 +207,8 @@
   W.fire = function (pl, def, origin, dir, muzzle) {
     const pellets = def.pellets || 1;
     // tactical accuracy: aim down sights, stop, crouch and control your bursts
-    const moving = pl.speed > 4 ? 2.6 : pl.speed > 1 ? 1.7 : 1;
-    const spread = (def.spread || 0) * (pl.aiming ? 0.4 : 1.5) * moving * (pl.isPlayer && MC.life ? 1 - MC.life.stat('shooting') * 0.004 : 1) * (pl.crouch ? 0.7 : 1) * (1 + (pl.bloom || 0)) * (pl.inCar ? 1.6 : 1);
+    const moving = pl.speed > 4 ? 1.9 : pl.speed > 1 ? 1.35 : 1;
+    const spread = (def.spread || 0) * (pl.aiming ? 0.45 : 1) * (pl.lock ? 0.7 : 1) * moving * (pl.isPlayer && MC.life ? 1 - MC.life.stat('shooting') * 0.004 : 1) * (pl.crouch ? 0.7 : 1) * (1 + (pl.bloom || 0)) * (pl.inCar ? 1.6 : 1);
     const minT = pl.camToPlayer || 0;
     let hitFlesh = false;
     for (let k = 0; k < pellets; k++) {
