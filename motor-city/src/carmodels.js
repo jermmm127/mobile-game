@@ -45,7 +45,7 @@
 
 
   // ------------------------------------------------------------------ materials (paint with sky reflections, tinted glass)
-  let carMat, trimMat, lightMat, glowTex, envMap, chromeCol = 0xd0d4d8;
+  let carMat, trimMat, lightMat, glowTex, envMap, carPBR = false, chromeCol = 0xd0d4d8;
   const glassMats = [];
   function makeEnv() {
     const S = 64, faces = [];
@@ -69,10 +69,18 @@
   function mats() {
     if (carMat) return;
     envMap = makeEnv();
-    carMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 95, specular: 0x8a8a8a, envMap, reflectivity: 0.24, combine: THREE.MixOperation });
-    trimMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40, specular: 0x444444 });
     lightMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-    for (const op of [0.5, 0.78, 0.94]) glassMats.push(new THREE.MeshPhongMaterial({ color: 0x9fb2c4, shininess: 140, specular: 0xffffff, envMap, reflectivity: 0.55, combine: THREE.MixOperation, transparent: true, opacity: op, depthWrite: false }));
+    if (!U.lowDetail) {
+      // clear-coated paint + glossy glass lit by the sky environment (scene.environment)
+      carPBR = true;
+      carMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.25 });
+      trimMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.6, envMapIntensity: 1.0 });
+      for (const op of [0.5, 0.78, 0.94]) glassMats.push(new THREE.MeshStandardMaterial({ color: 0x8fa2b4, roughness: 0.04, metalness: 0.9, envMapIntensity: 1.6, transparent: true, opacity: op, depthWrite: false }));
+    } else {
+      carMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 95, specular: 0x8a8a8a, envMap, reflectivity: 0.24, combine: THREE.MixOperation });
+      trimMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 40, specular: 0x444444 });
+      for (const op of [0.5, 0.78, 0.94]) glassMats.push(new THREE.MeshPhongMaterial({ color: 0x9fb2c4, shininess: 140, specular: 0xffffff, envMap, reflectivity: 0.55, combine: THREE.MixOperation, transparent: true, opacity: op, depthWrite: false }));
+    }
     MC.carMat = carMat; MC.carTrimMat = trimMat;
     const c = U.canvas(64, 64), x = c.getContext('2d');
     const g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
@@ -80,7 +88,7 @@
     glowTex = U.tex(c);
   }
   // dim reflections at night (called from the day/night cycle)
-  MC.carNight = function (n) { if (!carMat) return; carMat.reflectivity = 0.24 * (1 - n * 0.75); for (const g of glassMats) g.reflectivity = 0.55 * (1 - n * 0.7); };
+  MC.carNight = function (n) { if (!carMat || carPBR) return; carMat.reflectivity = 0.24 * (1 - n * 0.75); for (const g of glassMats) g.reflectivity = 0.55 * (1 - n * 0.7); };
 
   // ------------------------------------------------------------------ wheels
   const wheelCache = {};

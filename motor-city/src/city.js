@@ -8,7 +8,29 @@
   function makeMaterials() {
     const brick = U.facadeTextures('brick'), tower = U.facadeTextures('tower'), ruin = U.facadeTextures('ruin');
     const signTex = U.signTexture();
-    const fm = (t) => new THREE.MeshLambertMaterial({ map: t.map, emissiveMap: t.emis, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true });
+    const pbr = !U.lowDetail;
+    C.pbr = pbr;
+    let fm, L;
+    if (pbr) {
+      // physically based: glass towers reflect the sky, brick stays matte
+      const S = (o) => new THREE.MeshStandardMaterial(o);
+      fm = (t, rough, metal, env) => S({ map: t.map, emissiveMap: t.emis, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, roughnessMap: t.rough, roughness: rough, metalness: metal, envMapIntensity: env });
+      L = (o, rough, metal, env) => S(Object.assign(o, { roughness: rough, metalness: metal || 0, envMapIntensity: env || 0.4 }));
+      mats = C.mats = {
+        plain: L({ vertexColors: true }, 0.78, 0.04, 0.5),
+        brick: fm(brick, 1.0, 0.0, 0.55), tower: fm(tower, 1.0, 0.55, 1.15), ruin: fm(ruin, 1.0, 0.0, 0.35),
+        sign: L({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.35 }, 0.5, 0, 0.3),
+        mural: L({ map: U.muralTexture() }, 0.85, 0, 0.4),
+        glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+        road: L({ map: U.roadTexture() }, 0.72, 0, 0.55),
+        inter: L({ map: U.interTexture() }, 0.72, 0, 0.55),
+        walk: L({ map: U.concreteTexture(), vertexColors: true }, 0.86, 0, 0.45),
+        water: L({ color: 0x1d4258, transparent: true, opacity: 0.94 }, 0.08, 0.2, 1.4),
+        glass: L({ vertexColors: true }, 0.06, 0.85, 1.3),
+      };
+      return mats;
+    }
+    fm = (t) => new THREE.MeshLambertMaterial({ map: t.map, emissiveMap: t.emis, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true });
     mats = C.mats = {
       plain: new THREE.MeshLambertMaterial({ vertexColors: true }),
       brick: fm(brick), tower: fm(tower), ruin: fm(ruin),
@@ -19,6 +41,7 @@
       inter: new THREE.MeshLambertMaterial({ map: U.interTexture() }),
       walk: new THREE.MeshLambertMaterial({ map: U.concreteTexture(), vertexColors: true }),
       water: new THREE.MeshPhongMaterial({ color: 0x1d4258, specular: 0x9fc4dd, shininess: 60, transparent: true, opacity: 0.94 }),
+      glass: new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x666666 }),
     };
     return mats;
   }
@@ -28,7 +51,7 @@
     return {
       i, j, cx: M.X(i) + M.P / 2, cz: M.Z(j) + M.P / 2,
       plain: new Geo(false), brick: new Geo(true), tower: new Geo(true), ruin: new Geo(true), sign: new Geo(true), mural: new Geo(true),
-      glow: new Geo(false), walk: new Geo(true), iplain: new Geo(false), iglow: new Geo(false),
+      glow: new Geo(false), glass: new Geo(false), walk: new Geo(true), iplain: new Geo(false), iglow: new Geo(false),
       ext: [], int: [],
     };
   }
@@ -41,9 +64,9 @@
     };
     add(ch.plain, mats.plain, ch.ext); add(ch.brick, mats.brick, ch.ext); add(ch.tower, mats.tower, ch.ext);
     add(ch.ruin, mats.ruin, ch.ext); add(ch.sign, mats.sign, ch.ext); add(ch.glow, mats.glow, ch.ext);
-    add(ch.walk, mats.walk, ch.ext); add(ch.mural, mats.mural, ch.ext);
+    add(ch.walk, mats.walk, ch.ext); add(ch.mural, mats.mural, ch.ext); add(ch.glass, mats.glass, ch.ext);
     add(ch.iplain, mats.plain, ch.int); add(ch.iglow, mats.glow, ch.int);
-    ['plain', 'brick', 'tower', 'ruin', 'sign', 'mural', 'glow', 'walk', 'iplain', 'iglow'].forEach((k) => (ch[k] = null));
+    ['plain', 'brick', 'tower', 'ruin', 'sign', 'mural', 'glow', 'glass', 'walk', 'iplain', 'iglow'].forEach((k) => (ch[k] = null));
     C.chunks.push(ch);
   }
 
@@ -556,9 +579,14 @@
         for (const [a0, a1] of [[0.8, doorU - dw / 2 - 0.6], [doorU + dw / 2 + 0.6, F.W - 0.8]]) {
           if (a1 - a0 < 1) continue;
           const r = F.rect(a0, -0.05, a1, t + 0.05);
-          ch.glow.box(r[0], 0.9, r[1], r[2], dh, r[3], b.night ? 0xffe6b0 : 0x2c3a46, 4 | 8);
+          if (b.night) ch.glow.box(r[0], 0.9, r[1], r[2], dh, r[3], 0xf2d49a, 4 | 8);
+          else ch.glass.box(r[0], 0.9, r[1], r[2], dh, r[3], 0x34414c, 4 | 8);
           const rr = F.rect(a0 - 0.1, -0.08, a1 + 0.1, t + 0.08);
           ch.plain.box(rr[0], 0.75, rr[1], rr[2], 0.9, rr[3], 0xdddddd);
+          // mullions + transom so the glass reads as real shop windows
+          const n = Math.max(1, Math.round((a1 - a0) / 1.7));
+          for (let k = 1; k < n; k++) { const u = a0 + ((a1 - a0) * k) / n, m = F.rect(u - 0.05, -0.09, u + 0.05, t + 0.09); ch.plain.box(m[0], 0.9, m[1], m[2], dh, m[3], 0x2a2a2a); }
+          const tr = F.rect(a0, -0.09, a1, t + 0.09); ch.plain.box(tr[0], dh - 0.08, tr[1], tr[2], dh + 0.04, tr[3], 0x2a2a2a);
         }
       }
       // door frame

@@ -197,6 +197,9 @@ window.MC = window.MC || {};
     const x = c.getContext('2d'), ex = e.getContext('2d');
     ex.fillStyle = '#000'; ex.fillRect(0, 0, S, S);
     const r = U.rng(style === 'tower' ? 7 : 3);
+    // roughness map (green channel): glass panes glossy, walls matte
+    const rc = canvas(S / 4, S / 4), rx = rc.getContext('2d');
+    rx.fillStyle = style === 'tower' ? '#a8a8a8' : '#e0e0e0'; rx.fillRect(0, 0, S / 4, S / 4); rx.scale(0.25, 0.25);
     if (style === 'tower') {
       x.fillStyle = '#e8eef2'; x.fillRect(0, 0, S, S);
       for (let by = 0; by < 8; by++) for (let bx = 0; bx < 8; bx++) {
@@ -208,6 +211,7 @@ window.MC = window.MC || {};
         g.addColorStop(1, `rgb(${70 + tint},${100 + tint},${125 + tint})`);
         x.fillStyle = g;
         x.fillRect(px + 4, py + 4, B - 6, B - 14);
+        rx.fillStyle = '#161616'; rx.fillRect(px + 4, py + 4, B - 6, B - 14);
         x.fillStyle = '#9aa7b0';
         x.fillRect(px + 4, py + B - 10, B - 6, 8);
         if (r.chance(0.28)) {
@@ -238,6 +242,7 @@ window.MC = window.MC || {};
         else { g.addColorStop(0, '#8fa6b8'); g.addColorStop(0.45, '#2b3946'); g.addColorStop(1, '#3a4a58'); }
         x.fillStyle = g;
         x.fillRect(px + 16, py + 14, 32, 38);
+        if (!broken) { rx.fillStyle = '#262626'; rx.fillRect(px + 16, py + 14, 32, 38); }
         x.fillStyle = 'rgba(230,230,230,0.8)';
         x.fillRect(px + 31, py + 14, 2, 38);
         x.fillRect(px + 16, py + 30, 32, 2);
@@ -250,7 +255,7 @@ window.MC = window.MC || {};
         }
       }
     }
-    return { map: tex(c, true), emis: tex(e, true) };
+    return { map: tex(c, true), emis: tex(e, true), rough: tex(rc, true) };
   };
 
   U.roadTexture = function () {
