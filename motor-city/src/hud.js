@@ -20,13 +20,14 @@
     $('quality').onchange = (e) => { MC.game.settings.quality = e.target.value; save(); MC.game.applyQuality(); };
     $('bright').oninput = (e) => { MC.game.settings.bright = +e.target.value; save(); };
     $('assist').onchange = (e) => { MC.game.settings.assist = +e.target.value; save(); };
+    $('postfx').onchange = (e) => { MC.game.settings.post = +e.target.value; save(); MC.game.applyQuality(); };
     $('lockon').onchange = (e) => { MC.game.settings.lockon = +e.target.value; save(); };
     document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
       document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
       document.querySelectorAll('.tabPage').forEach((p) => p.classList.toggle('on', p.id === b.dataset.tab));
     }));
     const s = MC.game.settings;
-    $('sens').value = s.sens; $('vol').value = s.vol; $('gore').value = s.gore; $('quality').value = s.quality; $('bright').value = s.bright || 1; $('assist').value = s.assist === 0 ? 0 : 1; $('lockon').value = s.lockon === 0 ? 0 : 1;
+    $('sens').value = s.sens; $('vol').value = s.vol; $('gore').value = s.gore; $('quality').value = s.quality; $('bright').value = s.bright || 1; $('assist').value = s.assist === 0 ? 0 : 1; $('lockon').value = s.lockon === 0 ? 0 : 1; $('postfx').value = s.post === 0 ? 0 : 1;
     $('bPause').addEventListener('click', () => H.pause(true));
   };
   function save() { try { localStorage.setItem('motorcity.settings', JSON.stringify(MC.game.settings)); } catch (e) { /* ignore */ } }

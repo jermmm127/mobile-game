@@ -523,6 +523,7 @@ body.touch .kcard:first-child { display: none; } body:not(.touch) .kcard:last-ch
   <div class="tabPage on" id="tDisplay">
     <label>Brightness <input type="range" id="bright" min="0.6" max="1.8" step="0.05"></label>
     <label>Graphics <select id="quality"><option value="auto">Auto</option><option value="low">Low (phones)</option><option value="med">Medium</option><option value="high">High</option></select></label>
+    <label>Cinematic effects (bloom, color grade) <select id="postfx"><option value="1">On</option><option value="0">Off</option></select></label>
   </div>
   <div class="tabPage" id="tControls">
     <label>Look sensitivity <input type="range" id="sens" min="0.3" max="2.5" step="0.05"></label>
@@ -577,6 +578,7 @@ body.touch .kcard:first-child { display: none; } body:not(.touch) .kcard:last-ch
 <script src="src/life.js"></script>
 <script src="src/radio.js"></script>
 <script src="src/phone.js"></script>
+<script src="src/post.js"></script>
 <script src="src/game.js"></script>
 <script>
 (function () {

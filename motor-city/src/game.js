@@ -4,7 +4,7 @@
   const U = MC.U, M = MC.map;
   const G = (MC.game = {
     running: false, time: 0, tod: 13.5, heat: 0, stars: 0, wanted: 0, lostT: 0, pickups: [], prompt: '',
-    stats: { kills: 0, cops: 0, cars: 0, limbs: 0 }, settings: { sens: 1, vol: 0.7, gore: 1.5, quality: 'auto', bright: 1 }, god: false,
+    stats: { kills: 0, cops: 0, cars: 0, limbs: 0 }, settings: { sens: 1, vol: 0.7, gore: 1.5, quality: 'auto', bright: 1, post: 1 }, god: false,
   });
   try { Object.assign(G.settings, JSON.parse(localStorage.getItem('motorcity.settings') || '{}')); } catch (e) { /* ignore */ }
 
@@ -372,7 +372,7 @@
     const br = G.settings.bright || 1;
     sun.intensity = (0.16 + day * 0.56) * br;
     if (day < 0.15) sun.color.setHSL(0.6, 0.35, 0.62); else sun.color.setHSL(0.09, 0.25 + dusk * 0.6, 0.62 + day * 0.28);
-    hemi.intensity = (0.4 + day * 0.24) * br + (br > 1 ? (br - 1) * 0.25 * (1 - day) : 0);
+    hemi.intensity = (0.4 + day * 0.24) * br * (MC.city.pbr ? 0.8 : 1) + (br > 1 ? (br - 1) * 0.25 * (1 - day) : 0);
     hemi.color.setHSL(0.6, 0.5 - day * 0.05, 0.55 + day * 0.25);
     hemi.groundColor.setHSL(0.08, 0.35, 0.2 + day * 0.15);
     const ang = ((t - 6) / 12) * Math.PI;
@@ -384,6 +384,7 @@
       const u = skyDome.material.uniforms;
       u.top.value.copy(zen); u.hor.value.copy(sky); u.sun.value.set(Math.cos(ang), Math.sin(ang), sz); u.night.value = 1 - day;
       u.sunCol.value.setHSL(0.08, 0.9, 0.55 + day * 0.3);
+      if (MC.city.pbr) MC.post.envUpdate(MC.scene, zen, sky, u.sun.value, u.sunCol.value, day);
       // keep clouds well inside the far plane (they used to get sliced into hard triangles)
       const kf = Math.min(1, (G.camera.far * 0.8) / 1200);
       for (const c of clouds) {
@@ -397,10 +398,10 @@
     }
     const night = 1 - day;
     const m = MC.city.mats;
-    m.brick.emissiveIntensity = m.tower.emissiveIntensity = night * 1.1;
+    m.brick.emissiveIntensity = m.tower.emissiveIntensity = night * (MC.city.pbr ? 0.85 : 1.1);
     m.ruin.emissiveIntensity = 0;
     m.sign.emissiveIntensity = 0.35 + night * 0.9;
-    m.glow.color.setScalar(0.45 + night * 0.75);
+    m.glow.color.setScalar(0.45 + night * (MC.post.on ? 0.45 : 0.75));
     G.night = night;
     MC.carNight && MC.carNight(night);
   }
@@ -420,6 +421,10 @@
     if (MC.city.chunks) for (const ch of MC.city.chunks) for (const m of ch.ext) m.receiveShadow = shadows;
     camera.far = G.far + 600; camera.updateProjectionMatrix();
     scene.fog.near = G.far * 0.35; scene.fog.far = G.far;
+    if (MC.post) { if (!MC.post.mats) MC.post.init(renderer); MC.post.setLevel(q, G.settings.post !== 0); }
+  };
+  G.draw = function () {
+    MC.post.render(scene, camera, G.night || 0, performance.now() / 1000, G.flash || 0);
   };
   G.init = function (onProgress) {
     const canvas = document.getElementById('game');
@@ -443,6 +448,7 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     scene.add(sun); scene.add(sun.target);
     MC.city.build(scene);
+    if (MC.city.pbr) MC.post.envInit(renderer);
     MC.shelby.build(scene);
     makeSky(scene);
     MC.rob.init(scene);
@@ -472,6 +478,7 @@
       const w = Math.round(vv ? vv.width : window.innerWidth), h = Math.round(vv ? vv.height : window.innerHeight);
       if (w < 10 || h < 10) return;
       renderer.setSize(w, h, true);
+      MC.post && MC.post.resize();
       camera.aspect = w / h; camera.updateProjectionMatrix();
       document.documentElement.style.setProperty('--vh', h + 'px');
       document.documentElement.style.setProperty('--vw', w + 'px');
@@ -494,7 +501,7 @@
     clock = new THREE.Clock();
     G.renderer = renderer; G.camera = camera; G.scene = scene;
     daylight(0);
-    renderer.render(scene, camera);
+    G.draw();
   };
   function nearSpawn(pl) {
     // place AI cars on lanes close to the player at start (so the street isn't empty)
@@ -527,7 +534,7 @@
       MC.player.x = camera.position.x; MC.player.z = camera.position.z;
       G.tod = 18.2; daylight(0);
       if ((t * 4 | 0) !== step.k) { step.k = t * 4 | 0; MC.city.cull(camera.position.x, camera.position.z, G.far); }
-      renderer.render(scene, camera);
+      G.draw();
     };
     requestAnimationFrame(step);
   };
@@ -560,8 +567,8 @@
     if (I.consume('Tab') || I.consume('KeyI')) { MC.hud.toggleMap(false); MC.hud.toggleInv(); }
     if (I.consume('KeyM')) { MC.hud.toggleInv(false); MC.hud.toggleMap(); }
     if (I.consume('KeyT') || I.consume('ArrowUp') && false) MC.phone.toggle();
-    if (MC.phone.isOpen()) { I.lookX = I.lookY = 0; MC.phone.update(dt0(now)); renderer.render(scene, camera); return; }
-    if (MC.hud.isPaused() || MC.hud.modalOpen()) { I.lookX = I.lookY = 0; renderer.render(scene, camera); return; }
+    if (MC.phone.isOpen()) { I.lookX = I.lookY = 0; MC.phone.update(dt0(now)); G.draw(); return; }
+    if (MC.hud.isPaused() || MC.hud.modalOpen()) { I.lookX = I.lookY = 0; G.draw(); return; }
     // weapon wheel (slow motion)
     const wheelKey = I.down('KeyQ') || I.wheelHeld;
     if (wheelKey && !MC.hud.wheelOpen) MC.hud.openWheel();
@@ -615,6 +622,6 @@
     MC.story.updateBeacon && MC.story.updateBeacon(G.time, camera);
     MC.hud.update(dt);
     const ob = document.getElementById('objective'); const ol = MC.story.missionLabel || ''; if (ob._t !== ol) { ob._t = ol; ob.textContent = ol; ob.style.display = ol ? 'block' : 'none'; }
-    renderer.render(scene, camera);
+    G.draw();
   }
 })();

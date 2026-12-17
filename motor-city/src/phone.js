@@ -360,7 +360,7 @@
     document.body.classList.add('snapflash');
     setTimeout(() => document.body.classList.remove('snapflash'), 180);
     // render now and read back in the same task (no preserveDrawingBuffer needed)
-    g.renderer.render(MC.scene, g.camera);
+    g.draw();
     const W = 360, H = Math.round(W * canvas.height / canvas.width);
     const c2 = document.createElement('canvas'); c2.width = W; c2.height = H;
     const cx = c2.getContext('2d');
